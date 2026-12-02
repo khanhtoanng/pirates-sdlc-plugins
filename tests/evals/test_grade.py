@@ -121,7 +121,7 @@ class GateTests(unittest.TestCase):
 
 
     def test_final_assistant_message_wins_over_intermediate_commentary(self):
-        trace = "\\n".join(json.dumps(event) for event in [
+        trace = "\n".join(json.dumps(event) for event in [
             {"type": "assistant", "message": {"content": [{"type": "text", "text": "I am checking the route."}]}},
             {"type": "result", "result": "SDLC_ROUTE: task_type=feature; mode=quick"},
         ])
