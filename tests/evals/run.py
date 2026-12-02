@@ -106,7 +106,7 @@ def answer_text(trace, host):
                     messages.append(block.get('text', ''))
         elif host != 'codex' and e.get('type') == 'result' and isinstance(e.get('result'), str):
             messages.append(e['result'])
-    return '\n'.join(messages)
+    # Prefer the terminal assistant result over intermediate commentary.\n    return messages[-1] if messages else ''
 
 
 def run_case(case, host, plugin, out, timeout):
@@ -224,7 +224,7 @@ def main():
         'python_version': platform.python_version(),
         'case_ids': [case['id'] for case in selected_cases],
         'repetitions': args.runs,
-        'timeout_seconds': args.timeout,
+        'timeout_seconds': args.timeout,\n        'model_routing_policy': (json.loads((PLUGIN / 'config/model-routing.json').read_text(encoding='utf-8'))\n                                if (PLUGIN / 'config/model-routing.json').is_file() else None),
     }
     (output / 'run_manifest.json').write_text(json.dumps(manifest, indent=2))
     results = []

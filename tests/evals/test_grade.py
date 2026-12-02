@@ -119,6 +119,14 @@ class GateTests(unittest.TestCase):
         trace = json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "ok"}]}})
         self.assertEqual(answer_text(trace, "claude"), "ok")
 
+
+    def test_final_assistant_message_wins_over_intermediate_commentary(self):
+        trace = "\\n".join(json.dumps(event) for event in [
+            {"type": "assistant", "message": {"content": [{"type": "text", "text": "I am checking the route."}]}},
+            {"type": "result", "result": "SDLC_ROUTE: task_type=feature; mode=quick"},
+        ])
+        self.assertEqual(answer_text(trace, "claude"), "SDLC_ROUTE: task_type=feature; mode=quick")
+
     def test_copilot_jsonl_extracts_assistant_messages_only(self):
         trace = "\n".join(json.dumps(event) for event in [
             {"type": "tool.execution_complete", "data": {"result": {"content": "not assistant output"}}},
