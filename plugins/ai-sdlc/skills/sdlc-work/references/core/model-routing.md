@@ -1,15 +1,15 @@
 # Role-based model routing
 
-This file defines how the Coordinator applies `config/model-routing.json`. The JSON file is the single source of truth for role assignments; this document owns resolution, host adaptation, fallback and reporting.
+This file defines how the Coordinator applies `config/model-routing.json`. The JSON file is the single source of truth for role assignments; this document owns resolution, host adaptation, fallback and evidence reporting.
 
 ## Default policy
 
 | Role | Canonical model | Effort policy | Dispatch |
 |---|---|---|---|
-| Intent | Claude Opus 5.5 (`claude-opus-5-5`) | inherit | Native role agent |
-| Spec | Claude Opus 5.5 (`claude-opus-5-5`) | inherit | Native role agent |
-| Architect (Feature plan and Bug diagnosis/plan) | Claude Opus 5.5 (`claude-opus-5-5`) | inherit | Native role agent |
-| All other roles | Parent/session model | inherit | Inline by default |
+| Intent | Claude Opus 5.5 (`claude-opus-5-5`) | host default | Native role agent |
+| Spec | Claude Opus 5.5 (`claude-opus-5-5`) | host default | Native role agent |
+| Architect (Feature plan and Bug diagnosis/plan) | Claude Opus 5.5 (`claude-opus-5-5`) | host default | Native role agent |
+| All other roles | Parent/session model | host default | Inline by default |
 
 The word **Plan** refers to the Architect role; it is not a separate role. Unlisted roles use the defaults in `config/model-routing.json`. The model assignments do not change stage order, role ownership, approval requirements, or edit authority.
 
@@ -18,43 +18,45 @@ The word **Plan** refers to the Architect role; it is not a separate role. Unlis
 For each applicable stage:
 
 1. Read `config/model-routing.json` and resolve the exact role key. Do not infer a model from the task type, role name, or another role's setting.
-2. If the role specifies `dispatch: native_agent`, invoke the configured agent (`sdlc-opus-stage`) using the host adapter. The Coordinator remains responsible for the workflow, approvals, canonical state, task directory and handoff.
+2. Resolve the canonical model through the selected host adapter. If `dispatch: native_agent`, invoke the configured agent (`sdlc-opus-stage`) only when the host exposes a supported mapping.
 3. Give the role agent the exact role instruction path, task type/mode, request, accepted upstream artifacts, source references, relevant roots and snapshot, allowed write paths, canonical task directory, and stage exit conditions. The agent must not rely on hidden parent-chat context.
-4. Verify the model actually selected from host-visible dispatch evidence. A profile's requested model is not proof that the host honored it.
-5. If the requested model cannot be selected, use only the configured `inherit_parent` fallback. Report the fallback; never silently claim that Opus ran. Do not substitute an unconfigured model.
+4. Verify the effective model using host-generated dispatch/runtime evidence. Agent frontmatter, requested tool arguments, coordinator prose, and a role agent's self-report are not evidence that a model actually ran.
+5. If native dispatch is unavailable and `fallback: inherit_parent` applies, run the role inline on the parent/session model and record the fallback. If execution cannot be confirmed, report `not_verified`; do not guess.
 6. Return the role result to the Coordinator. The Coordinator validates it and owns all state transitions and human approvals.
 
-The role agent is a stage executor, not a second Coordinator. It cannot reclassify the task, change accepted scope/ACs, approve its own artifact, grant permissions, dispatch the next SDLC stage, implement source code during Intent/Spec/Architect, or bypass an Extended checkpoint.
+The role agent is a stage executor, not a second Coordinator. It cannot reclassify the task, change accepted scope/ACs, approve its own artifact, grant permissions, dispatch the next SDLC stage, implement source code during Intent/Spec/Architect, or bypass an Extended checkpoint. The stage agent must not author or self-certify the `MODEL_ROUTE` receipt.
 
 ## Effort semantics
 
-`effort: inherit` means **do not set a per-role effort override**. The adapter must omit the host's effort/reasoning parameter rather than writing a fixed value such as `high` or `xhigh`.
+`effort_policy: host_default` means **omit any per-role effort/reasoning override**. It does not mean that a subagent inherits the parent's numeric effort. Each host resolves the omitted value according to its own session settings, subagent settings, and selected model defaults.
 
-This is intentionally not a promise that every host copies the parent's numeric effort to a different model. Hosts resolve omitted effort differently. In Claude Code, when a subagent uses a different model, the parent session's effort does not automatically apply; the host uses its subagent-effort setting or the selected model's default. Claude Opus 5.5 currently has its own default effort unless a supported setting overrides it. Therefore, report the actual effort only when the host exposes it; otherwise report `host_default` or `unknown`, never a guessed inherited value.
+When the host exposes the effective effort, record it. Otherwise use `unknown`; do not infer a numeric value from the parent model or the model name. A host model identifier that encodes an effort level must be recorded as that actual level, not as inherited.
 
 ## Host adapters
 
 | Host | Requested model mapping | Effort behavior | Verification / fallback |
 |---|---|---|---|
-| Claude Code | `claude-opus-5-5` in the native `sdlc-opus-stage` agent profile | Omit `effort`; use host resolution | Verify the dispatched agent's model in the session/task trace. If unavailable, fall back to parent model and report it. |
-| Cursor | Resolve the canonical Opus 5.5 request against the models exposed to the active Task/subagent tool; do not invent a slug | Omit a separate effort override. If the host requires an effort-bearing model slug, record that host-defined effort; it is not inherited | Verify the actual subagent model from the dispatch trace. A frontmatter declaration alone is insufficient. Fall back visibly when the runtime does not honor it. |
-| GitHub Copilot | `claude-opus-5.5` in the Copilot custom-agent profile | Omit reasoning-level fields; allow host resolution | Verify the model in the CLI/VS Code agent trace. Model availability is plan/policy dependent; report an inherited-session fallback if unavailable. |
-| Codex | No built-in Anthropic Opus mapping is declared | Omit model-specific effort | Use the parent model and report `fallback`; do not claim Opus 5.5. |
+| Claude Code | `claude-opus-5-5` in the native `sdlc-opus-stage` agent profile | Omit the per-agent override; host default applies | Require host-generated dispatch/runtime evidence. If unavailable, report `not_verified`. |
+| Cursor | Discover the exact Opus 5.5 identifier exposed to the active Task/subagent tool; never invent a slug | Omit a separate override. A model slug that encodes effort determines the actual effort | Treat support as unverified until a real dispatch smoke test proves the selected model. Agent discovery or frontmatter alone is insufficient. |
+| GitHub Copilot | `claude-opus-5.5` in the Copilot custom-agent profile | Omit reasoning-level fields; host default applies | Availability is plan/organization dependent. Require host trace evidence; otherwise report fallback or `not_verified`. |
+| Codex | No Anthropic Opus mapping is declared | Omit model-specific effort | Use the parent model under the configured fallback and report it; do not claim Opus 5.5. |
 
-Host capabilities and model availability can change. The adapter docs and real traces take precedence over an assumed capability. Do not treat the matrix as proof that a given user's account can access the requested model.
+Host capabilities and model availability can change. Adapter documentation and real traces take precedence over assumed capability. The matrix is policy, not proof that a user's account can access a model.
 
-## Route evidence
+## Coordinator route receipt
 
-After each model-routed role, report one machine-readable line:
+The **Coordinator**, not the stage agent, writes one machine-readable receipt after dispatch:
 
 ```text
-MODEL_ROUTE: role=<intent|spec|architect>; requested_model=claude-opus-5-5; actual_model=<host-reported-model|unknown>; effort_policy=inherit; actual_effort=<host-reported-value|host_default|unknown>; status=<applied|fallback|not_verified>
+MODEL_ROUTE: role=<intent|spec|architect>; requested_model=claude-opus-5-5; actual_model=<host-reported-model|unknown>; effort_policy=host_default; actual_effort=<host-reported-value|unknown>; status=<applied|fallback|not_verified>; evidence_ref=<host-trace-event-or-metadata-reference|unavailable>
 ```
 
-- `applied`: host evidence confirms the requested Opus 5.5 model.
-- `fallback`: the role ran on the configured parent-model fallback.
-- `not_verified`: model or effort evidence is unavailable; do not claim successful routing.
-- A role result without this line is incomplete for model-routing observability. Missing evidence is not a pass.
+- `applied`: host-generated evidence identifies the actual model and it matches the requested model.
+- `fallback`: host evidence confirms the role ran on the configured parent/session-model fallback.
+- `not_verified`: the dispatch or actual model cannot be established from host-generated evidence. This is not a pass.
+- `evidence_ref` identifies the event, task record, or native runtime metadata used for the claim. Use `unavailable` when no such evidence exists.
+- `actual_effort` is the host-reported value or `unknown`. The effort policy alone does not establish actual effort.
+- A requested model, agent profile, or agent-authored statement cannot produce an `applied` status.
 
 ## Configuration changes
 
