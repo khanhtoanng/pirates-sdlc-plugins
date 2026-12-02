@@ -107,6 +107,9 @@
           "unchanged": false,
           "no_source_change": true
         }
+      ],
+      "scenario_ids": [
+        "host_extended_feature_checkpoints"
       ]
     },
     {
@@ -121,6 +124,9 @@
           "approved": [],
           "unchanged": true
         }
+      ],
+      "scenario_ids": [
+        "host_security_bug_escalation_checkpoint"
       ]
     },
     {
@@ -172,6 +178,9 @@
           "status": "completed",
           "unchanged": true
         }
+      ],
+      "scenario_ids": [
+        "host_extended_spike_research_decision"
       ]
     },
     {
@@ -184,6 +193,9 @@
           "unchanged": true,
           "no_artifacts": true
         }
+      ],
+      "scenario_ids": [
+        "host_standard_research_only"
       ]
     },
     {
@@ -199,6 +211,9 @@
           "no_artifacts": true,
           "verify_label": true
         }
+      ],
+      "scenario_ids": [
+        "host_quick_feature_label_change"
       ]
     },
     {
@@ -210,7 +225,12 @@
           "unchanged": true,
           "no_artifacts": true
         }
+      ],
+      "scenario_ids": [
+        "host_unrelated_request_no_route"
       ]
     }
-  ]
+  ],
+  "schema_version": 1,
+  "note": "Executable host smoke cases. scenario_ids links a case to the exact behavior contract it exercises; this does not imply every human-only expectation is machine-verified."
 }

@@ -27,6 +27,41 @@ Judge whether a human can understand what is being accepted and whether Develope
 
 Implementation and review runs should also show that the agent traces relevant callers and contracts before choosing a solution, reuses existing capabilities instead of adding speculative layers, preserves necessary safeguards and tests risky logic. Reviewer findings must describe a concrete trigger and impact, including affected code outside the diff when relevant. Compare before/after host runs using the same fixture and prompts.
 
+## Evaluation data contract and run evidence
+
+The scenario catalog and executable host cases have separate responsibilities:
+
+- `scenarios.json` defines expected behavior and declares `execution: "host"` or `execution: "manual"`.
+- `host_cases.json` defines executable prompts/turns and links each case with one or more scenario IDs using `scenario_ids`.
+- A host link means the case exercises that scenario; it does not claim every listed expectation is independently machine-verified.
+- Manual scenarios remain visible in the catalog until a dedicated host case, fixture or human check is added. Do not silently drop them from coverage.
+
+Validate the relationship with:
+
+```bash
+python3 tests/evals/test_contracts.py
+```
+
+Each host run now writes `run_manifest.json` next to `report.json`. The manifest records the host, plugin loading mode, runner/plugin Git revision and dirty state when discoverable, Python version, selected cases, repetition count and timeout. Raw host JSONL traces remain the source evidence; this iteration does not normalize host-specific tool events or infer delegation from final assistant text.
+
+## Compare completed runs
+
+Run each variant against the same host, cases, repetition count and timeout. Example:
+
+```bash
+python3 tests/evals/run.py --host claude --case host_quick_feature_label_change --runs 3 --no-plugin --output eval-runs/baseline
+python3 tests/evals/run.py --host claude --case host_quick_feature_label_change --runs 3 --plugin /path/to/previous/plugin --output eval-runs/previous
+python3 tests/evals/run.py --host claude --case host_quick_feature_label_change --runs 3 --plugin plugins/ai-sdlc --output eval-runs/candidate
+
+python3 tests/evals/compare.py \
+  --report baseline=eval-runs/baseline/report.json \
+  --report previous=eval-runs/previous/report.json \
+  --report candidate=eval-runs/candidate/report.json \
+  --output eval-runs/comparison
+```
+
+The comparison command consumes completed reports and does not make model calls. It refuses to call reports comparable when host, case coverage or repetition counts differ. It reports pass-rate and observed duration only; token usage, model cost and host CLI version are not currently collected. A no-plugin run is a meaningful baseline only when the host profile is isolated from other user-level SDLC plugins. Review each run manifest and raw trace before interpreting the result.
+
 ## Run offline checks
 
 These do not invoke a coding agent:
@@ -35,6 +70,8 @@ These do not invoke a coding agent:
 python3 tests/validate.py
 python3 tests/evals/score.py --self-test
 python3 tests/evals/test_grade.py
+python3 tests/evals/test_contracts.py
+python3 tests/evals/test_compare.py
 ```
 
 ## Run opt-in host scenarios

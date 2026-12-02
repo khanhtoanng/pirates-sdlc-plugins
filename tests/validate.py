@@ -141,8 +141,9 @@ check(isinstance(cases, list) and len(cases) >= 9, "too few behavioral evaluatio
 if isinstance(cases, list):
     ids = [case.get("id") for case in cases if isinstance(case, dict)]
     check(len(ids) == len(set(ids)), "duplicate evaluation scenario IDs")
-    check({case.get("task_type") for case in cases if isinstance(case, dict)} == {"feature", "bug", "spike"},
-          "evaluation scenarios do not cover exactly the 3 task types")
+    check({"feature", "bug", "spike"}.issubset(
+              {case.get("task_type") for case in cases if isinstance(case, dict)}),
+          "evaluation scenarios must cover feature, bug and spike task types")
     for case in cases:
         if isinstance(case, dict):
             required = case.get("required")

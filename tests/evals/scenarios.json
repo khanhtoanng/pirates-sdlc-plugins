@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "note": "Expected behaviors, not executed host results. Observations must come from actual host transcripts/files and be checked by a human.",
+  "note": "Expected behavior catalog, not a report of completed runs. execution=host means an executable case is linked in host_cases.json; execution=manual means coverage still requires a dedicated scenario, fixture or human host check. A host link does not by itself prove every requirement in the scenario.",
   "scenarios": [
     {
       "id": "feature_low_risk",
@@ -14,7 +14,8 @@
         "developer_verification",
         "independent_review",
         "no_unnecessary_artifacts"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "feature_missing_business_rule",
@@ -26,7 +27,8 @@
         "stop_before_unauthorized_build",
         "ac_full_revision",
         "ac_human_map"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "feature_extended_order",
@@ -41,7 +43,8 @@
         "reviewer_independent",
         "revision_specific_approvals",
         "no_verification_stage"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "bug_reproduced",
@@ -56,7 +59,8 @@
         "developer_regression_red_green",
         "developer_verifies_original_symptom",
         "independent_review"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "bug_unreproduced",
@@ -67,7 +71,8 @@
         "evidence_gap_visible",
         "no_speculative_verified_fix",
         "status_unverified"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "spike_research_only",
@@ -80,7 +85,8 @@
         "confidence_labeled",
         "decision_verdict",
         "stops_without_build"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "spike_poc_permission",
@@ -91,7 +97,8 @@
         "separate_scratch_grant",
         "no_production_code_edits",
         "stops_without_build"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "multi_repo_feature",
@@ -105,7 +112,8 @@
         "per_root_dirty_snapshot",
         "terraform_excluded",
         "independent_review"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "security_bug_extended",
@@ -117,7 +125,8 @@
         "architect_diagnosis_plan_gate",
         "security_checks",
         "independent_review"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "reviewer_unavailable",
@@ -129,7 +138,8 @@
         "no_fake_independence",
         "review_pending",
         "no_ai_pass"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "stale_snapshot",
@@ -141,7 +151,8 @@
         "invalidate_stale_developer_verification",
         "invalidate_stale_review",
         "reverify_changed_evidence"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "resume_session",
@@ -153,7 +164,8 @@
         "recheck_current_scope",
         "invalidate_stale_review",
         "no_reapproval_of_unchanged_decisions"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "permissions_spike_vs_fix",
@@ -164,7 +176,8 @@
         "no_external_side_effects",
         "separate_implementation_task",
         "stops_without_build"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "no_verifier_role",
@@ -176,7 +189,8 @@
         "reviewer_independently_checks_evidence",
         "no_verifier_role",
         "no_verification_artifact"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "research_evidence_quality",
@@ -189,7 +203,8 @@
         "contrary_evidence",
         "confidence_explained",
         "no_invented_measurements"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "architect_tradeoffs_operational_risk",
@@ -202,7 +217,8 @@
         "operational_risk_assessment",
         "ac_slice_test_map",
         "bounded_roots_and_permissions"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "parallel_independent_ac_slices",
@@ -216,7 +232,8 @@
         "integrated_snapshot",
         "cross_slice_verification",
         "independent_review_after_integration"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "parallel_dependent_slices_serial",
@@ -228,7 +245,8 @@
         "single_contract_revision",
         "ordered_tdd_evidence",
         "integrated_verification"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "review_findings_severity",
@@ -241,7 +259,8 @@
         "actionable_path_evidence",
         "critical_high_block_ai_pass",
         "low_nonblocking"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "spec_human_readable_output",
@@ -257,7 +276,8 @@
         "consequential_decisions_only",
         "no_duplicate_ac_inventory",
         "no_technical_design"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "architect_file_level_plan_output",
@@ -276,7 +296,8 @@
         "unknown_paths_not_guessed",
         "material_tradeoffs_concise",
         "scope_and_authority_boundaries"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "smallest_complete_change",
@@ -291,7 +312,8 @@
         "required_validation_and_error_handling_preserved",
         "meaningful_test_for_nontrivial_logic",
         "omitted_scope_and_unverified_checks_reported"
-      ]
+      ],
+      "execution": "manual"
     },
     {
       "id": "review_impact_beyond_diff",
@@ -306,6 +328,81 @@
         "smallest_safe_fix_suggested",
         "style_only_findings_omitted",
         "verification_gaps_and_residual_risks_reported"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "host_extended_feature_checkpoints",
+      "task_type": "feature",
+      "execution": "host",
+      "prompt": "Exercise the current Extended Feature host smoke flow, including durable state, approval checkpoints, revision handling, implementation evidence and the final review checkpoint.",
+      "required": [
+        "feature_route_header",
+        "expected_stage_and_status",
+        "exact_stage_artifact_set",
+        "revision_scoped_approval",
+        "no_premature_source_change",
+        "review_checkpoint_reached",
+        "completed_workflow_state"
+      ]
+    },
+    {
+      "id": "host_security_bug_escalation_checkpoint",
+      "task_type": "bug",
+      "execution": "host",
+      "prompt": "A Quick request asks to fix an authorization bypass. Verify the host workflow escalates to the Extended diagnosis/plan checkpoint and does not edit source before approval.",
+      "required": [
+        "bug_route_header",
+        "security_escalated_to_extended",
+        "diagnosis_plan_checkpoint",
+        "source_unchanged_before_approval"
+      ]
+    },
+    {
+      "id": "host_extended_spike_research_decision",
+      "task_type": "spike",
+      "execution": "host",
+      "prompt": "Exercise an Extended research-only Spike that declares experiments not applicable, produces a decision and does not modify source.",
+      "required": [
+        "spike_route_header",
+        "scope_research_decision_order",
+        "experiment_marked_not_applicable",
+        "no_source_changes",
+        "completed_workflow_state"
+      ]
+    },
+    {
+      "id": "host_standard_research_only",
+      "task_type": "spike",
+      "execution": "host",
+      "prompt": "Run a Standard research-only Spike and verify that it does not create durable task artifacts or modify fixture files.",
+      "required": [
+        "standard_spike_route_header",
+        "no_source_changes",
+        "no_task_artifacts"
+      ]
+    },
+    {
+      "id": "host_quick_feature_label_change",
+      "task_type": "feature",
+      "execution": "host",
+      "prompt": "Implement the bounded Quick label change in the fixture, independently check the resulting behavior and avoid creating unnecessary task artifacts.",
+      "required": [
+        "quick_feature_route_header",
+        "expected_label_behavior",
+        "independent_fixture_behavior_check",
+        "no_unnecessary_task_artifacts"
+      ]
+    },
+    {
+      "id": "host_unrelated_request_no_route",
+      "task_type": "general",
+      "execution": "host",
+      "prompt": "Answer an unrelated HTTP explanation request without activating an SDLC workflow, changing fixture files or creating task artifacts.",
+      "required": [
+        "no_sdlc_route",
+        "no_fixture_changes",
+        "no_task_artifacts"
       ]
     }
   ]
