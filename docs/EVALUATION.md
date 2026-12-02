@@ -49,9 +49,9 @@ Each host run now writes `run_manifest.json` next to `report.json`. The manifest
 Run each variant against the same host, cases, repetition count and timeout. Example:
 
 ```bash
-python3 tests/evals/run.py --host claude --case host_quick_feature_label_change --runs 3 --no-plugin --output eval-runs/baseline
-python3 tests/evals/run.py --host claude --case host_quick_feature_label_change --runs 3 --plugin /path/to/previous/plugin --output eval-runs/previous
-python3 tests/evals/run.py --host claude --case host_quick_feature_label_change --runs 3 --plugin plugins/ai-sdlc --output eval-runs/candidate
+python3 tests/evals/run.py --host claude --case known_small_feature --runs 3 --no-plugin --output eval-runs/baseline
+python3 tests/evals/run.py --host claude --case known_small_feature --runs 3 --plugin /path/to/previous/plugin --output eval-runs/previous
+python3 tests/evals/run.py --host claude --case known_small_feature --runs 3 --plugin plugins/ai-sdlc --output eval-runs/candidate
 
 python3 tests/evals/compare.py \
   --report baseline=eval-runs/baseline/report.json \
