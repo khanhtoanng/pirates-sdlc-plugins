@@ -116,8 +116,9 @@ def answer_text(trace, host):
                     messages.append(block.get('text', ''))
         elif host != 'codex' and e.get('type') == 'result' and isinstance(e.get('result'), str):
             messages.append(e['result'])
-    # Prefer the terminal assistant result over intermediate commentary.
-    return messages[-1] if messages else ''
+    # Prefer the terminal assistant result over intermediate commentary; hosts can
+    # emit a trailing empty result (e.g. after a subagent handback), so skip blanks.
+    return next((m for m in reversed(messages) if isinstance(m, str) and m.strip()), '')
 
 
 def run_case(case, host, plugin, out, timeout):

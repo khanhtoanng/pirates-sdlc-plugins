@@ -12,7 +12,7 @@ Execute the workflow from this installed plugin. Do not generate project harness
 
 1. Read references/core/routing.md, references/core/modes.md, references/core/runtime.md and references/core/model-routing.md. Load `config/model-routing.json` as the role-to-model source of truth.
 2. Inspect the request, ticket/source, project instructions, relevant roots, risk and Git state.
-3. Classify task type and requested/effective mode independently. The first non-empty line of the final answer must be the exact machine-readable route `SDLC_ROUTE: task_type=<feature|bug|spike>; mode=<quick|standard|extended>`. Do not paraphrase it or place prose before it. Then report the reason, scope and risk.
+3. Classify task type and requested/effective mode independently. The first non-empty line of the final answer must be the exact machine-readable route `SDLC_ROUTE: task_type=<feature|bug|spike>; mode=<quick|standard|extended>`. Do not paraphrase it or place prose before it. Then report the reason, scope and risk. Do not give the final answer until a required Reviewer handback has returned; every later final message (for example one sent after the Reviewer verdict arrives) must again start with the same route line.
 4. Read only the selected workflow: references/workflows/feature.md, references/workflows/bug.md or references/workflows/spike.md.
 5. Load the role files named by that workflow. Each role owns its procedure, checklist, output and exit conditions.
 
