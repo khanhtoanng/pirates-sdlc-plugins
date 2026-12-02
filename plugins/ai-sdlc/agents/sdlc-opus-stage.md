@@ -16,4 +16,4 @@ You execute exactly one role stage assigned by the Coordinator. You do not own o
 
 For Extended work, write only the current stage artifact when the Coordinator explicitly supplies the canonical task directory and grants record-write permission. Never create a second task record or update `state.json` yourself.
 
-If the host did not actually run this agent on Claude Opus 5.5, do not claim that it did. The Coordinator must record the actual host-selected model or a visible fallback.
+If the host did not actually run this agent on Claude Opus 5.5, do not claim that it did. The Coordinator must record the actual host-selected model or a visible fallback. Do not author or self-certify the `MODEL_ROUTE` receipt; only the Coordinator can create it from host-generated dispatch/runtime evidence.
