@@ -8,8 +8,9 @@
 
 ## Model routing
 
-- Intent, Spec and Architect use the configured `sdlc-opus-stage` agent when Cursor exposes a compatible Opus 5.5 model to the active subagent/Task tool.
-- Resolve the canonical request against the exact model identifiers exposed by the current host. Do not invent a Cursor model slug or append a reasoning suffix when the policy says effort is inherited.
-- Verify the actual subagent model in the dispatch trace. A discovered agent or a `model` frontmatter value alone is not proof that the requested model ran; if the host ignores or cannot honor the selection, report the parent-model fallback or `not_verified`.
-- When a host model identifier itself fixes a reasoning level, record that actual level. Do not label it inherited.
+- Intent, Spec and Architect request the configured `sdlc-opus-stage` agent. Do not assume Cursor honors a model request merely because the agent is discovered.
+- Resolve the canonical request against the exact model identifiers exposed by the active Task/subagent tool. Do not invent a Cursor model slug or append a reasoning suffix when the policy uses `host_default`.
+- Treat Opus routing as **not verified until a live dispatch smoke test** records the actual subagent model from host-generated evidence. A discovered agent or a `model` frontmatter value alone is not proof that the requested model ran.
+- If the host cannot honor the requested model, use the configured parent-model fallback only when that fallback can actually be executed and verified; otherwise report `not_verified` or BLOCKED. Do not claim Opus ran.
+- The Coordinator, not the stage agent, creates the `MODEL_ROUTE` receipt from host-generated evidence. When a model identifier itself fixes a reasoning level, record that actual effort; otherwise use `unknown` when the host does not expose it.
 - References: [Cursor subagents](https://cursor.com/docs/agent/subagents) and [Agent configuration](https://cursor.com/docs/agent-sdk/reference/agent-config).
