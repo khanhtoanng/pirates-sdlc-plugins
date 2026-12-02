@@ -33,5 +33,5 @@ This adapter covers GitHub Copilot CLI and the Copilot harness in VS Code. It do
 ## Model routing
 
 - Intent, Spec and Architect use the Copilot-native `sdlc-opus-stage` profile, which requests `claude-opus-5.5`; availability depends on account and organization policy.
-- The profile intentionally omits a reasoning-effort field. Verify the actual model in the CLI/VS Code agent trace and report `MODEL_ROUTE` evidence. If unavailable or ignored, fall back to the parent model and report the fallback; do not claim Opus ran.
+- The profile intentionally omits a reasoning-effort field. Verify the actual model in the CLI/VS Code agent trace. The Coordinator creates the `MODEL_ROUTE` receipt from host-generated evidence; the stage agent must not self-certify it. If unavailable or ignored, use the configured parent-model fallback only when the host confirms it ran; otherwise report `not_verified`.
 - The profile's tools and model metadata are requests, not a security boundary. Stage instructions prohibit product-source edits; host permissions and actual traces remain authoritative.
