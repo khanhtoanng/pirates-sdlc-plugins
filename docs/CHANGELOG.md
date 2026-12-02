@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added a central role-based model router: Intent, Spec and Architect/Plan request Claude Opus 5.5; `host_default` omits per-role effort overrides without promising numeric inheritance, and Coordinator-owned receipts require host evidence.
+- Added host-native Opus stage-agent profiles, route observability, offline routing-policy tests and maintainer documentation.
+- Added a prioritized improvement roadmap based on the eval review and Cursor pstack patterns.
+- Tightened the host eval routing contract so the first non-empty line of the final assistant answer must be the exact `SDLC_ROUTE` header; added regression cases for prose-first and paraphrased headers.
+
 - Made Spec output human-first: one authoritative acceptance-criteria table with full observable rules, per-AC source/basis labels, separate verification examples, concise scope and consequential decisions.
 - Made Architect Feature plans actionable: summary-first implementation table mapping each task to actual file operations/paths, specific code responsibilities, ACs and genuine blockers; added explicit unknown-path behavior and a compact Bug repair-plan format.
 - Aligned human review handoffs with the Spec and plan tables and added illustrative Spec and Architect plan examples.

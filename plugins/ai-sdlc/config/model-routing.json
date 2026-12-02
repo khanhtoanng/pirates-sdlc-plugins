@@ -1,0 +1,62 @@
+{
+  "schema_version": 2,
+  "description": "Role-to-model policy. Hosts resolve host_default effort and provide evidence for the effective runtime selection.",
+  "defaults": {
+    "model": "inherit_parent",
+    "effort_policy": "host_default",
+    "dispatch": "inline",
+    "fallback": "inherit_parent"
+  },
+  "models": {
+    "claude-opus-5-5": {
+      "provider": "anthropic",
+      "canonical_id": "claude-opus-5-5"
+    }
+  },
+  "roles": {
+    "intent": {
+      "model": "claude-opus-5-5",
+      "effort_policy": "host_default",
+      "dispatch": "native_agent",
+      "agent": "sdlc-opus-stage"
+    },
+    "spec": {
+      "model": "claude-opus-5-5",
+      "effort_policy": "host_default",
+      "dispatch": "native_agent",
+      "agent": "sdlc-opus-stage"
+    },
+    "architect": {
+      "model": "claude-opus-5-5",
+      "effort_policy": "host_default",
+      "dispatch": "native_agent",
+      "agent": "sdlc-opus-stage"
+    }
+  },
+  "host_adapters": {
+    "claude": {
+      "model_id": "claude-opus-5-5",
+      "selection": "agent_model",
+      "effort": "omit",
+      "verification": "host_trace_required"
+    },
+    "cursor": {
+      "model_id": "discover",
+      "selection": "native_subagent_model",
+      "effort": "omit",
+      "verification": "live_smoke_required"
+    },
+    "copilot": {
+      "model_id": "claude-opus-5.5",
+      "selection": "custom_agent_model",
+      "effort": "omit",
+      "verification": "host_trace_required"
+    },
+    "codex": {
+      "model_id": null,
+      "selection": "unsupported",
+      "effort": "omit",
+      "verification": "fallback_only"
+    }
+  }
+}

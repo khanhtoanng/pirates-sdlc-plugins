@@ -8,6 +8,7 @@ This directory explains AI SDLC to people. It is not loaded as agent instruction
 2. [Hosts](HOSTS.md) — install Claude Code, Cursor, Codex or GitHub Copilot and understand host capabilities.
 3. [Task records](TASK_RECORDS.md) — where artifacts are saved, what each file means, and how approval/resume works.
 4. [Evaluation](EVALUATION.md) — what static checks, offline checks and actual host runs do and do not prove.
+5. [Model routing](MODEL_ROUTING.md) — role-specific model selection, host-default effort and evidence-backed fallbacks.
 
 ## Examples
 
@@ -18,6 +19,7 @@ This directory explains AI SDLC to people. It is not loaded as agent instruction
 ## Maintainers
 
 - [Architecture](ARCHITECTURE.md) — runtime ownership, roles, evidence and repository boundaries.
+- [Improvement roadmap](IMPROVEMENT_ROADMAP.md) — prioritized evaluation and reliability improvements.
 - [Changelog](CHANGELOG.md) — release history.
 - [Migration](MIGRATION.md) — plugin upgrades and older task records.
 - [Sources](SOURCES.md) — platform specifications and workflow research.

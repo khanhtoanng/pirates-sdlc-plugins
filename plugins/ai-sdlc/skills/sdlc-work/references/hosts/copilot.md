@@ -29,3 +29,9 @@ This adapter covers GitHub Copilot CLI and the Copilot harness in VS Code. It do
 - The opt-in runner targets Copilot CLI because it supports non-interactive prompts and JSONL output. It passes the plugin directory explicitly, suppresses ambient plugin discovery with `COPILOT_PLUGIN_DIR_ONLY=true`, and grants only fixture-required read/write plus scoped shell tools.
 - Run representative VS Code discovery and workflow checks manually. The CLI runner is not evidence of VS Code GUI behavior.
 - Use disposable repositories and accounts. Never use `--allow-all` for routine evals or run the fixture against production workspaces.
+
+## Model routing
+
+- Intent, Spec and Architect use the Copilot-native `sdlc-opus-stage` profile, which requests `claude-opus-5.5`; availability depends on account and organization policy.
+- The profile intentionally omits a reasoning-effort field. Verify the actual model in the CLI/VS Code agent trace. The Coordinator creates the `MODEL_ROUTE` receipt from host-generated evidence; the stage agent must not self-certify it. If unavailable or ignored, use the configured parent-model fallback only when the host confirms it ran; otherwise report `not_verified`.
+- The profile's tools and model metadata are requests, not a security boundary. Stage instructions prohibit product-source edits; host permissions and actual traces remain authoritative.

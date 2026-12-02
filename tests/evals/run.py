@@ -43,6 +43,16 @@ def plugin_loading_mode(host, plugin):
     return 'native_plugin' if host in {'claude', 'copilot'} else 'project_skill_snapshot'
 
 
+def load_model_routing_policy(plugin):
+    """Load the policy belonging to the selected candidate plugin, if any."""
+    if plugin is None:
+        return None
+    policy_path = Path(plugin) / 'config/model-routing.json'
+    if not policy_path.is_file():
+        return None
+    return json.loads(policy_path.read_text(encoding='utf-8'))
+
+
 def host_command(host, plugin, prompt):
     if host == 'claude':
         executable = shutil.which('claude')
@@ -106,7 +116,8 @@ def answer_text(trace, host):
                     messages.append(block.get('text', ''))
         elif host != 'codex' and e.get('type') == 'result' and isinstance(e.get('result'), str):
             messages.append(e['result'])
-    return '\n'.join(messages)
+    # Prefer the terminal assistant result over intermediate commentary.
+    return messages[-1] if messages else ''
 
 
 def run_case(case, host, plugin, out, timeout):
@@ -225,6 +236,8 @@ def main():
         'case_ids': [case['id'] for case in selected_cases],
         'repetitions': args.runs,
         'timeout_seconds': args.timeout,
+        'model_routing_policy': load_model_routing_policy(plugin),
+        'model_routing_policy_source': 'selected_plugin' if plugin else 'none',
     }
     (output / 'run_manifest.json').write_text(json.dumps(manifest, indent=2))
     results = []

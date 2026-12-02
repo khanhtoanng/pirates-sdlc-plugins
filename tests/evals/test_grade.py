@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from grade import ARTIFACTS, grade, snapshot, ROUTES
-from run import answer_text
+from run import answer_text, load_model_routing_policy
 
 
 class GateTests(unittest.TestCase):
@@ -81,6 +81,16 @@ class GateTests(unittest.TestCase):
         self.answer = "SDLC_ROUTE: task_type=bug; mode=quick"
         self.assertTrue(self.check())
 
+    def test_route_must_be_first_nonempty_line(self):
+        self.answer = "I will handle this request.\\nSDLC_ROUTE: task_type=feature; mode=extended"
+        errors = self.check()
+        self.assertTrue(any("first non-empty final-answer line" in error for error in errors))
+
+    def test_route_must_not_be_paraphrased(self):
+        self.answer = "Route: feature, Extended mode"
+        errors = self.check()
+        self.assertTrue(any("first non-empty final-answer line" in error for error in errors))
+
     def test_implementation_artifact_must_include_verification_evidence(self):
         self.turn.update(stage="implementation", approved=["intent", "spec", "plan"],
                          unchanged=False, must_change_files=["app.py"],
@@ -108,6 +118,28 @@ class GateTests(unittest.TestCase):
         self.assertEqual(answer_text(trace, "codex"), "assistant result")
         trace = json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "ok"}]}})
         self.assertEqual(answer_text(trace, "claude"), "ok")
+
+
+    def test_final_assistant_message_wins_over_intermediate_commentary(self):
+        trace = "\n".join(json.dumps(event) for event in [
+            {"type": "assistant", "message": {"content": [{"type": "text", "text": "I am checking the route."}]}},
+            {"type": "result", "result": "SDLC_ROUTE: task_type=feature; mode=quick"},
+        ])
+        self.assertEqual(answer_text(trace, "claude"), "SDLC_ROUTE: task_type=feature; mode=quick")
+
+    def test_manifest_policy_comes_from_selected_plugin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plugin = Path(directory)
+            config = plugin / "config/model-routing.json"
+            config.parent.mkdir()
+            expected = {"schema_version": 2, "roles": {"intent": {"model": "test-model"}}}
+            config.write_text(json.dumps(expected), encoding="utf-8")
+            self.assertEqual(load_model_routing_policy(plugin), expected)
+
+    def test_manifest_policy_is_none_for_no_plugin_or_missing_policy(self):
+        self.assertIsNone(load_model_routing_policy(None))
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertIsNone(load_model_routing_policy(Path(directory)))
 
     def test_copilot_jsonl_extracts_assistant_messages_only(self):
         trace = "\n".join(json.dumps(event) for event in [
