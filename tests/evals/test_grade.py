@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from grade import ARTIFACTS, grade, snapshot, ROUTES
-from run import answer_text
+from run import answer_text, load_model_routing_policy
 
 
 class GateTests(unittest.TestCase):
@@ -126,6 +126,20 @@ class GateTests(unittest.TestCase):
             {"type": "result", "result": "SDLC_ROUTE: task_type=feature; mode=quick"},
         ])
         self.assertEqual(answer_text(trace, "claude"), "SDLC_ROUTE: task_type=feature; mode=quick")
+
+    def test_manifest_policy_comes_from_selected_plugin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plugin = Path(directory)
+            config = plugin / "config/model-routing.json"
+            config.parent.mkdir()
+            expected = {"schema_version": 2, "roles": {"intent": {"model": "test-model"}}}
+            config.write_text(json.dumps(expected), encoding="utf-8")
+            self.assertEqual(load_model_routing_policy(plugin), expected)
+
+    def test_manifest_policy_is_none_for_no_plugin_or_missing_policy(self):
+        self.assertIsNone(load_model_routing_policy(None))
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertIsNone(load_model_routing_policy(Path(directory)))
 
     def test_copilot_jsonl_extracts_assistant_messages_only(self):
         trace = "\n".join(json.dumps(event) for event in [
