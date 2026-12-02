@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added a central role-based model router: Intent, Spec and Architect/Plan request Claude Opus 5.5 with inherited effort semantics, host-specific mappings and explicit fallback evidence.
+- Added a central role-based model router: Intent, Spec and Architect/Plan request Claude Opus 5.5; `host_default` omits per-role effort overrides without promising numeric inheritance, and Coordinator-owned receipts require host evidence.
 - Added host-native Opus stage-agent profiles, route observability, offline routing-policy tests and maintainer documentation.
 - Added a prioritized improvement roadmap based on the eval review and Cursor pstack patterns.
 - Tightened the host eval routing contract so the first non-empty line of the final assistant answer must be the exact `SDLC_ROUTE` header; added regression cases for prose-first and paraphrased headers.
