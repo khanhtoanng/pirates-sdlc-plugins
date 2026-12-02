@@ -33,7 +33,11 @@ Convert high-value manual scenarios into host cases incrementally. Keep host run
 ## P2 — Add model setup and blinded quality evaluation
 
 1. Add an opt-in setup command that detects host-visible model choices, lets the operator set role overrides and a reasoning budget, and writes user-level preferences without modifying the shipped default policy. Validate every selected model against the active host before persisting it.
-2. ## P3 — Turn repeated mistakes into enforced constraints
+2. Add a separate model-based evaluation lane for subjective quality such as Intent clarity, Spec completeness, Architect trade-offs, implementation maintainability and Reviewer usefulness. Give candidate runs organic prompts in isolated workspaces, hide the rubric from candidates, anonymize outputs for the judge, and manually inspect all candidate diffs and evidence.
+
+Keep deterministic safety gates separate from subjective scores. A high quality score must never compensate for unauthorized writes, incorrect approvals, a fabricated test result or an unverified independent Reviewer.
+
+## P3 — Turn repeated mistakes into enforced constraints
 
 Add a separate model-based evaluation lane for subjective quality such as Intent clarity, Spec completeness, Architect trade-offs, implementation maintainability and Reviewer usefulness. Give candidate runs organic prompts in isolated workspaces, hide the rubric from candidates, anonymize outputs for the judge, and manually inspect all candidate diffs and evidence.
 
