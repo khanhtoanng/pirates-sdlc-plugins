@@ -127,6 +127,13 @@ class GateTests(unittest.TestCase):
         ])
         self.assertEqual(answer_text(trace, "claude"), "SDLC_ROUTE: task_type=feature; mode=quick")
 
+    def test_trailing_empty_result_does_not_hide_final_answer(self):
+        trace = "\n".join(json.dumps(event) for event in [
+            {"type": "result", "result": "SDLC_ROUTE: task_type=feature; mode=quick"},
+            {"type": "result", "result": ""},
+        ])
+        self.assertEqual(answer_text(trace, "claude"), "SDLC_ROUTE: task_type=feature; mode=quick")
+
     def test_manifest_policy_comes_from_selected_plugin(self):
         with tempfile.TemporaryDirectory() as directory:
             plugin = Path(directory)
