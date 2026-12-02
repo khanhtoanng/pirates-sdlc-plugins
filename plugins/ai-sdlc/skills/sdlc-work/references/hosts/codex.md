@@ -10,4 +10,4 @@
 ## Model routing
 
 - The default router does not map Claude Opus 5.5 to Codex because Codex model identifiers are host/provider-specific. Use the parent model and report `MODEL_ROUTE` with `status=fallback`; do not silently substitute a model or claim Opus was selected.
-- Keep effort inherited by omitting a per-role effort override. Record actual effort only when the host exposes it; otherwise report `unknown`.
+- Omit per-role effort overrides and let the host resolve its default. This does not promise numeric inheritance from the parent. Record actual effort only when the host exposes it; otherwise report `unknown`.
