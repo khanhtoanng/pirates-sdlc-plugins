@@ -49,13 +49,13 @@ class ModelRoutingTests(unittest.TestCase):
         text = CLAUDE_AGENT.read_text(encoding="utf-8")
         self.assertIn("model: claude-opus-5-5", text)
         self.assertNotIn("effort:", text)
-        self.assertIn("must not author or self-certify the MODEL_ROUTE receipt", text)
+        self.assertIn("Do not author or self-certify the `MODEL_ROUTE` receipt", text)
 
     def test_copilot_agent_uses_opus_and_does_not_self_certify(self):
         text = COPILOT_AGENT.read_text(encoding="utf-8")
         self.assertIn("model: claude-opus-5.5", text)
         self.assertNotIn("effort:", text)
-        self.assertIn("must not author or self-certify the MODEL_ROUTE receipt", text)
+        self.assertIn("Do not author or self-certify the `MODEL_ROUTE` receipt", text)
 
     def test_coordinator_owns_host_evidence_receipt(self):
         text = RUNTIME.read_text(encoding="utf-8")
@@ -76,7 +76,7 @@ class ModelRoutingTests(unittest.TestCase):
     def test_no_stage_agent_is_allowed_to_certify_its_model(self):
         for path in (CLAUDE_AGENT, COPILOT_AGENT):
             text = path.read_text(encoding="utf-8")
-            self.assertIn("must not author or self-certify the MODEL_ROUTE receipt", text)
+            self.assertIn("Do not author or self-certify the `MODEL_ROUTE` receipt", text)
 
 
 if __name__ == "__main__":
