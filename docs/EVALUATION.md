@@ -29,6 +29,8 @@ Implementation and review runs should also show that the agent traces relevant c
 
 ## Evaluation data contract and run evidence
 
+The `--case` option accepts IDs from `host_cases.json`, not scenario IDs from `scenarios.json`. For example, `known_small_feature` is the executable case; `host_quick_feature_label_change` is the linked scenario ID and is not accepted by the runner. `--output` must point to a directory that does not already exist.
+
 The scenario catalog and executable host cases have separate responsibilities:
 
 - `scenarios.json` defines expected behavior and declares `execution: "host"` or `execution: "manual"`.
@@ -49,9 +51,9 @@ Each host run now writes `run_manifest.json` next to `report.json`. The manifest
 Run each variant against the same host, cases, repetition count and timeout. Example:
 
 ```bash
-python3 tests/evals/run.py --host claude --case host_quick_feature_label_change --runs 3 --no-plugin --output eval-runs/baseline
-python3 tests/evals/run.py --host claude --case host_quick_feature_label_change --runs 3 --plugin /path/to/previous/plugin --output eval-runs/previous
-python3 tests/evals/run.py --host claude --case host_quick_feature_label_change --runs 3 --plugin plugins/ai-sdlc --output eval-runs/candidate
+python3 tests/evals/run.py --host claude --case known_small_feature --runs 3 --no-plugin --output eval-runs/baseline
+python3 tests/evals/run.py --host claude --case known_small_feature --runs 3 --plugin /path/to/previous/plugin --output eval-runs/previous
+python3 tests/evals/run.py --host claude --case known_small_feature --runs 3 --plugin plugins/ai-sdlc --output eval-runs/candidate
 
 python3 tests/evals/compare.py \
   --report baseline=eval-runs/baseline/report.json \
@@ -86,6 +88,8 @@ python3 tests/evals/run.py --host copilot --case extended_feature_checkpoints --
 ```
 
 The runner invokes model-backed sessions and may incur usage costs. Use disposable repositories/accounts with no production credentials or unrelated writable roots. The fixture repository is not an OS security sandbox. Do not bypass denied permissions.
+
+Start with `known_small_feature` to confirm the host CLI can load the workflow and complete a one-turn task. To exercise the Extended Feature flow (Intent, Spec, Architect/Plan, Developer and Reviewer checkpoints), run `extended_feature_checkpoints`; it contains seven separate host invocations and can incur substantially more model usage. A quick smoke case does not prove Opus routing.
 
 ## Understand host coverage
 
