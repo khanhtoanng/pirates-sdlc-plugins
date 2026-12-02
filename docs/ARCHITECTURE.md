@@ -34,7 +34,7 @@ Workflow files define role applicability, order and Extended artifact names. Arc
 
 ## Model routing
 
-The Coordinator resolves role-to-model assignments from `plugins/ai-sdlc/config/model-routing.json`. Intent, Spec and Architect (Plan) request Claude Opus 5.5 with no per-role effort override. Host adapters verify actual selection and report fallbacks; see [Model routing](MODEL_ROUTING.md). Model choice does not change role ownership or approval gates.
+The Coordinator resolves role-to-model assignments from `plugins/ai-sdlc/config/model-routing.json`. Intent, Spec and Architect (Plan) request Claude Opus 5.5 with host-default effort and no per-role override. The Coordinator records actual selection only from host-generated evidence; see [Model routing](MODEL_ROUTING.md). Model choice does not change role ownership or approval gates.
 
 ## Shared practice ownership
 
