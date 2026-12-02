@@ -8,7 +8,7 @@ One installed plugin coordinates Feature, Bug and Spike work across Claude Code,
 
 - **Task type** chooses the workflow: Feature changes product behavior, Bug repairs a violated contract, and Spike answers a bounded research question.
 - **Mode** chooses execution depth and approval behavior: Quick, Standard or Extended. Auto selects a mode.
-- **Coordinator** owns routing, risk, task-record location, state, permissions, stage transitions and human handoffs.
+- **Coordinator** owns routing, risk, task-record location, state, permissions, model policy resolution, stage transitions and human handoffs.
 - **Roles** define responsibilities. Each role owner may delegate bounded investigation or execution when it adds meaningful value; native subagent dispatch is optional, not a requirement for every stage. The Coordinator owns workflow and approval gates, while each parent role owns synthesis and its final result.
 
 ## Role ownership
@@ -31,6 +31,10 @@ Architect owns the logical delivery graph. Developer owns execution feasibility 
 - **Spike:** Researcher scope → research → optional approved experiment → decision. Production implementation is a separate Feature/Bug task.
 
 Workflow files define role applicability, order and Extended artifact names. Architect proposes complete, outcome-oriented slices and genuine blocker relationships. Developer validates safe execution and may parallelize only independent, non-conflicting slices; final integration verification and independent review remain mandatory.
+
+## Model routing
+
+The Coordinator resolves role-to-model assignments from `plugins/ai-sdlc/config/model-routing.json`. Intent, Spec and Architect (Plan) request Claude Opus 5.5 with no per-role effort override. Host adapters verify actual selection and report fallbacks; see [Model routing](MODEL_ROUTING.md). Model choice does not change role ownership or approval gates.
 
 ## Shared practice ownership
 

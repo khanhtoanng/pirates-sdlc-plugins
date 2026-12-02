@@ -94,6 +94,8 @@ for marketplace, label in [
 
 skill = (PLUGIN / "skills/sdlc-work/SKILL.md").read_text(encoding="utf-8")
 router = (REFS / "core/routing.md").read_text(encoding="utf-8")
+model_routing = (REFS / "core/model-routing.md").read_text(encoding="utf-8")
+model_policy = read_json(PLUGIN / "config/model-routing.json")
 runtime = (REFS / "core/runtime.md").read_text(encoding="utf-8")
 modes = (REFS / "core/modes.md").read_text(encoding="utf-8")
 for task in ("feature", "bug", "spike"):
@@ -109,6 +111,18 @@ for phrase in ("references/core/routing.md", "references/core/modes.md",
     check(phrase in skill, f"SKILL.md missing load instruction {phrase}")
 check("human-gates.md" not in skill and "roles/shared.md" not in skill,
       "Coordinator still loads a deleted reference")
+check("config/model-routing.json" in skill and "MODEL_ROUTE" in skill,
+      "Coordinator must load and report the central model-routing policy")
+for role in ("intent", "spec", "architect"):
+    policy = model_policy.get("roles", {}).get(role, {})
+    check(policy.get("model") == "claude-opus-5-5", f"{role}: must route to Claude Opus 5.5")
+    check(policy.get("effort") == "inherit", f"{role}: effort must inherit")
+    check(policy.get("agent") == "sdlc-opus-stage", f"{role}: wrong stage agent")
+check("effort: inherit" in model_routing and "MODEL_ROUTE:" in model_routing,
+      "model-routing instructions missing effort or evidence contract")
+check((PLUGIN / "agents/sdlc-opus-stage.md").is_file(), "missing Claude/Cursor Opus stage agent")
+check((PLUGIN / "com.github.copilot/agents/sdlc-opus-stage.agent.md").is_file(),
+      "missing Copilot Opus stage agent")
 check("Developer performs implementation plus verification" in skill,
       "Coordinator must assign verification to Developer")
 
@@ -160,6 +174,8 @@ for path in PLUGIN.rglob("*.md"):
 check(not (PLUGIN / "hooks").exists(), "unexpected auto hooks directory")
 check(not (PLUGIN / "mcp.json").exists(), "unexpected automatic MCP")
 check((ROOT / "docs/TASK_ROUTES.md").is_file(), "human task routes missing")
+check((ROOT / "docs/MODEL_ROUTING.md").is_file(), "human model-routing guide missing")
+check((ROOT / "docs/IMPROVEMENT_ROADMAP.md").is_file(), "improvement roadmap missing")
 
 # Practice ownership and role-to-practice references.
 developer = (REFS / 'roles/developer.md').read_text(encoding='utf-8')

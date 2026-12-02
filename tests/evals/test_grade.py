@@ -81,6 +81,16 @@ class GateTests(unittest.TestCase):
         self.answer = "SDLC_ROUTE: task_type=bug; mode=quick"
         self.assertTrue(self.check())
 
+    def test_route_must_be_first_nonempty_line(self):
+        self.answer = "I will handle this request.\\nSDLC_ROUTE: task_type=feature; mode=extended"
+        errors = self.check()
+        self.assertTrue(any("first non-empty final-answer line" in error for error in errors))
+
+    def test_route_must_not_be_paraphrased(self):
+        self.answer = "Route: feature, Extended mode"
+        errors = self.check()
+        self.assertTrue(any("first non-empty final-answer line" in error for error in errors))
+
     def test_implementation_artifact_must_include_verification_evidence(self):
         self.turn.update(stage="implementation", approved=["intent", "spec", "plan"],
                          unchanged=False, must_change_files=["app.py"],

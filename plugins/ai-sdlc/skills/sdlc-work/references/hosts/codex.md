@@ -6,3 +6,8 @@
 - Codex uses `AGENTS.md` and supports custom `.codex/agents/*.toml` definitions, but do not generate a custom reviewer config by default. Use an actual fresh subagent for independence. A reviewer instruction to avoid edits does not enforce sandbox read-only: subagents inherit the parent session's sandbox and approval mode.
 - Distinguish an active repository from additional sibling paths. For local CLI multi-repo work, use `codex --sandbox workspace-write --ask-for-approval on-request --add-dir ../frontend --add-dir ../flyway --add-dir ../terraform` from the selected working root when appropriate. `--add-dir` is a host permission setting, never workflow approval. Verify actual access and root scoping before making edits; do not claim cross-root access implicitly.
 - Codex `/review` and `codex review` provide useful review evidence but are not automatically equivalent to verified independent host-native subagent isolation.
+
+## Model routing
+
+- The default router does not map Claude Opus 5.5 to Codex because Codex model identifiers are host/provider-specific. Use the parent model and report `MODEL_ROUTE` with `status=fallback`; do not silently substitute a model or claim Opus was selected.
+- Keep effort inherited by omitting a per-role effort override. Record actual effort only when the host exposes it; otherwise report `unknown`.

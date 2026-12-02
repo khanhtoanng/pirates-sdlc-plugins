@@ -79,7 +79,9 @@ def grade(root, baseline, turn, answer):
         expect("SDLC_ROUTE:" not in answer, "unexpected routing header")
     elif "type" in turn:
         expected_header = f"SDLC_ROUTE: task_type={turn['type']}; mode={turn['mode']}"
-        expect(expected_header in answer, f"missing or wrong routing header: {expected_header}")
+        first_line = next((line.strip() for line in answer.splitlines() if line.strip()), "")
+        expect(first_line == expected_header,
+               f"first non-empty final-answer line must be exact routing header: {expected_header}")
 
     if "stage" in turn:
         task_type = turn["type"]

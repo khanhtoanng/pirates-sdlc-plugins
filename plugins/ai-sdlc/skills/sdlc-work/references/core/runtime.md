@@ -6,6 +6,7 @@ The Coordinator owns task routing, authority, state transitions and human handof
 
 - routing.md: Feature, Bug and Spike classification.
 - modes.md: mode selection, canonical task-record location, Extended checkpoints, resume/invalidation and the state schema.
+- model-routing.md plus `config/model-routing.json`: role-to-model policy, host resolution, effort semantics, fallback and route evidence.
 - workflows/: role order, mode applicability and artifact names.
 - roles/: role-specific procedures, checklists, outputs and exit conditions.
 - practices/: reusable coverage, TDD, delegation, human-review, workspace and integration procedures.
@@ -23,6 +24,7 @@ Do not copy stage checklists, artifact maps, TDD steps or host-specific dispatch
 - Quick creates no task record by default. Standard creates one compact `task.md` when continuity is needed. Extended requires `state.json` and applicable stage artifacts before its first stage.
 - The Coordinator selects/creates the task directory and passes the same canonical path to every role. Roles must not choose alternate locations or create duplicate per-repository records.
 - Create no downstream artifact or dispatch until the selected workflow's prerequisites and approval gates pass.
+- Apply the configured role model before dispatch. A requested model is not an actual model selection until host evidence confirms it; report fallback or NOT VERIFIED honestly.
 
 ## Authority
 

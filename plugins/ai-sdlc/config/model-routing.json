@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "description": "Role-to-model policy. Host adapters translate the canonical model id and verify the effective runtime selection.",
+  "defaults": {
+    "model": "inherit_parent",
+    "effort": "inherit",
+    "dispatch": "inline",
+    "fallback": "inherit_parent"
+  },
+  "models": {
+    "claude-opus-5-5": {
+      "provider": "anthropic",
+      "canonical_id": "claude-opus-5-5"
+    }
+  },
+  "roles": {
+    "intent": {
+      "model": "claude-opus-5-5",
+      "effort": "inherit",
+      "dispatch": "native_agent",
+      "agent": "sdlc-opus-stage"
+    },
+    "spec": {
+      "model": "claude-opus-5-5",
+      "effort": "inherit",
+      "dispatch": "native_agent",
+      "agent": "sdlc-opus-stage"
+    },
+    "architect": {
+      "model": "claude-opus-5-5",
+      "effort": "inherit",
+      "dispatch": "native_agent",
+      "agent": "sdlc-opus-stage"
+    }
+  },
+  "host_adapters": {
+    "claude": {
+      "model_id": "claude-opus-5-5",
+      "selection": "agent_model",
+      "effort": "omit"
+    },
+    "cursor": {
+      "model_id": "discover",
+      "selection": "native_subagent_model",
+      "effort": "omit"
+    },
+    "copilot": {
+      "model_id": "claude-opus-5.5",
+      "selection": "custom_agent_model",
+      "effort": "omit"
+    },
+    "codex": {
+      "model_id": null,
+      "selection": "unsupported",
+      "effort": "omit"
+    }
+  }
+}
