@@ -26,10 +26,10 @@ Quick creates no record by default; Standard creates a compact `task.md` when co
 
 1. Follow the workflow's order and mode applicability.
 2. For Extended, follow the approval and resume protocol in references/core/modes.md. Run only the current stage.
-3. Before each stage, resolve its role policy from `config/model-routing.json`. Dispatch Intent, Spec and Architect through the configured `sdlc-opus-stage` native agent where the host supports the requested model; otherwise use only the configured parent-model fallback and report it. Never claim Opus ran without host evidence. Do not set a fixed effort when the policy says `inherit`.
+3. Before each stage, resolve its role policy from `config/model-routing.json`. Dispatch Intent, Spec and Architect through the configured `sdlc-opus-stage` native agent where the host supports the requested model; otherwise use only the configured parent-model fallback and report it. Never claim Opus ran without host evidence. Omit a per-role effort override when the policy says `host_default`; this does not promise numeric inheritance from the parent.
 4. Load practices by responsibility: coverage.md for requirement classification; smallest-change.md (`references/practices/smallest-change.md`) for Architect approach selection and Developer implementation; tdd.md for test-seam planning, execution and evidence; delegation.md for dispatch, safe parallel work and Reviewer isolation; review.md for human decisions/cards; workspace.md for multi-root work; integrations.md for optional add-ons. Load host adapters only when host capabilities matter.
 5. Treat each practice as the single owner of its detailed procedure. Role files define role-specific responsibilities and point to practices rather than copying their procedures.
-6. Return each role's result to the Coordinator. For model-routed stages, include the required `MODEL_ROUTE` evidence line from `references/core/model-routing.md`. The Coordinator checks the role result, actual model, evidence and prerequisites before handing off.
+6. Return each role's result to the Coordinator. For model-routed stages, the Coordinator creates the `MODEL_ROUTE` receipt from host-generated dispatch/runtime evidence as specified in `references/core/model-routing.md`. Never accept an agent-authored receipt as proof of actual model selection. If evidence is unavailable, report `not_verified`.
 7. Reassess risk, authority, source freshness and scope at each transition. A local edit grant does not authorize privileged operations or excluded roots.
 
 ## Resume
