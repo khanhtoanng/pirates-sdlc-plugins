@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Opt-in actual host smoke runs. Use a disposable sandbox/account; model calls cost money."""
 import argparse
+from datetime import datetime, timezone
 import json
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,6 +17,30 @@ from grade import ARTIFACTS, grade, snapshot
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PLUGIN = ROOT / 'plugins/ai-sdlc'
+
+
+def git_metadata(path):
+    """Return reproducibility metadata without failing non-Git plugin directories."""
+    if path is None:
+        return None
+    try:
+        revision = subprocess.run(
+            ['git', '-C', str(path), 'rev-parse', 'HEAD'],
+            capture_output=True, text=True, check=True, timeout=5,
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ['git', '-C', str(path), 'status', '--porcelain'],
+            capture_output=True, text=True, check=True, timeout=5,
+        ).stdout.strip()
+        return {'revision': revision, 'dirty': bool(dirty)}
+    except (OSError, subprocess.SubprocessError):
+        return {'revision': None, 'dirty': None}
+
+
+def plugin_loading_mode(host, plugin):
+    if plugin is None:
+        return 'none'
+    return 'native_plugin' if host in {'claude', 'copilot'} else 'project_skill_snapshot'
 
 
 def host_command(host, plugin, prompt):
@@ -156,7 +182,8 @@ def run_case(case, host, plugin, out, timeout):
                             'duration_seconds': round(time.monotonic() - start, 2), 'exit_code': code})
             if errors:
                 break
-    return {'case': case['id'], 'host': host, 'plugin': str(plugin) if plugin else 'none',
+    return {'case': case['id'], 'scenario_ids': case.get('scenario_ids', []),
+            'host': host, 'plugin': str(plugin) if plugin else 'none',
             'loading': ('none requested' if not plugin else
                         'native plugin' if host in {'claude', 'copilot'} else 'project skill snapshot'),
             'passed': len(results) == len(case['turns']) and not any(r['errors'] for r in results),
@@ -184,17 +211,31 @@ def main():
     ids = {c['id'] for c in cases}
     if args.case and not set(args.case) <= ids:
         parser.error('unknown --case')
+    selected_cases = [case for case in cases if not args.case or case['id'] in args.case]
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
+    manifest = {
+        'schema_version': 1,
+        'created_at_utc': datetime.now(timezone.utc).isoformat(),
+        'host': args.host,
+        'plugin_mode': plugin_loading_mode(args.host, plugin),
+        'runner_git': git_metadata(ROOT),
+        'plugin_git': git_metadata(plugin),
+        'python_version': platform.python_version(),
+        'case_ids': [case['id'] for case in selected_cases],
+        'repetitions': args.runs,
+        'timeout_seconds': args.timeout,
+    }
+    (output / 'run_manifest.json').write_text(json.dumps(manifest, indent=2))
     results = []
-    for case in cases:
-        if args.case and case['id'] not in args.case:
-            continue
+    for case in selected_cases:
         for repeat in range(args.runs):
             result = run_case(case, args.host, plugin, output / f"{case['id']}-{repeat + 1}", args.timeout)
             results.append(result)
             print(f"{'PASS' if result['passed'] else 'FAIL'}: {case['id']} #{repeat + 1}", flush=True)
-    report = {'pass_rate': sum(r['passed'] for r in results) / len(results), 'results': results}
+    report = {'schema_version': 1, 'host': args.host, 'plugin_mode': manifest['plugin_mode'],
+              'manifest': 'run_manifest.json',
+              'pass_rate': sum(r['passed'] for r in results) / len(results), 'results': results}
     (output / 'report.json').write_text(json.dumps(report, indent=2))
     return 0 if all(r['passed'] for r in results) else 1
 

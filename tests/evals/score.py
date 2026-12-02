@@ -20,7 +20,7 @@ def load_cases():
     ids = [c['id'] for c in raw['scenarios']]
     assert len(ids) == len(set(ids)), 'duplicate scenario IDs'
     for c in raw['scenarios']:
-        assert c['task_type'] in {'feature', 'bug', 'spike'}
+        assert c['task_type'] in {'feature', 'bug', 'spike', 'general'}
         assert c['required'] and len(c['required']) == len(set(c['required']))
     return {c['id']: c for c in raw['scenarios']}
 
