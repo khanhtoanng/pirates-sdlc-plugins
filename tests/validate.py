@@ -96,6 +96,9 @@ skill = (PLUGIN / "skills/sdlc-work/SKILL.md").read_text(encoding="utf-8")
 router = (REFS / "core/routing.md").read_text(encoding="utf-8")
 model_routing = (REFS / "core/model-routing.md").read_text(encoding="utf-8")
 model_policy = read_json(PLUGIN / "config/model-routing.json")
+check(model_policy.get("schema_version") == 2, "model-routing schema_version mismatch")
+check(model_policy.get("defaults", {}).get("effort_policy") == "host_default",
+      "model-routing default effort policy must be host_default")
 runtime = (REFS / "core/runtime.md").read_text(encoding="utf-8")
 modes = (REFS / "core/modes.md").read_text(encoding="utf-8")
 for task in ("feature", "bug", "spike"):
@@ -116,9 +119,9 @@ check("config/model-routing.json" in skill and "MODEL_ROUTE" in skill,
 for role in ("intent", "spec", "architect"):
     policy = model_policy.get("roles", {}).get(role, {})
     check(policy.get("model") == "claude-opus-5-5", f"{role}: must route to Claude Opus 5.5")
-    check(policy.get("effort") == "inherit", f"{role}: effort must inherit")
+    check(policy.get("effort_policy") == "host_default", f"{role}: effort policy must be host_default")
     check(policy.get("agent") == "sdlc-opus-stage", f"{role}: wrong stage agent")
-check("effort: inherit" in model_routing and "MODEL_ROUTE:" in model_routing,
+check("effort_policy: host_default" in model_routing and "MODEL_ROUTE:" in model_routing,
       "model-routing instructions missing effort or evidence contract")
 check((PLUGIN / "agents/sdlc-opus-stage.md").is_file(), "missing Claude/Cursor Opus stage agent")
 check((PLUGIN / "com.github.copilot/agents/sdlc-opus-stage.agent.md").is_file(),
