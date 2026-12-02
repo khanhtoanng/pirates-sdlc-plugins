@@ -10,5 +10,5 @@
 
 - The central router assigns Intent, Spec and Architect to the `sdlc-opus-stage` agent, pinned to `claude-opus-5-5`. The agent profile intentionally omits an `effort` field.
 - Treat `effort: inherit` as no per-agent effort override. Current Claude Code behavior does not apply the parent's selected effort to a subagent running a different model; absent a subagent-effort setting, Opus 5.5 uses its model default. Do not promise the same numeric effort as a Sonnet parent.
-- Verify the dispatched agent's model from the active session/task trace (or `/tasks` where supported). If the requested model is unavailable or the profile did not take effect, use the configured parent-model fallback and report the actual model.
+- Verify the dispatched agent's model from the active session/task trace (or `/tasks` where supported). If the requested model is unavailable or the profile did not take effect, use the configured parent-model fallback and report the actual model. The Coordinator creates the `MODEL_ROUTE` receipt from this host-generated evidence; the stage agent must not self-certify it.
 - References: [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) and [model configuration](https://code.claude.com/docs/en/model-config).
