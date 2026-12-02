@@ -223,9 +223,21 @@ check('human-gates.md' not in runtime and 'human-gates.md' not in skill,
       'runtime/Coordinator references removed human-gates.md')
 
 # Agent instructions must not depend on human-only docs/ pages.
+# Inspect local Markdown links only; external URLs containing "/docs/" are valid.
+agent_link_pattern = r'(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)'
+human_docs_root = (ROOT / "docs").resolve()
 for path in SKILLS.rglob('*.md'):
-    check('docs/' not in path.read_text(encoding='utf-8'),
-          f'agent skill must not depend on human-only docs/: {path.relative_to(ROOT)}')
+    content = re.sub(r'```.*?```|~~~.*?~~~', '', path.read_text(encoding='utf-8'), flags=re.DOTALL)
+    for target in re.findall(agent_link_pattern, content):
+        target = target.strip('<>')
+        if target.startswith(('https://', 'http://', 'mailto:', '#')):
+            continue
+        target_path = target.split('#', 1)[0].split('?', 1)[0]
+        if not target_path:
+            continue
+        resolved = (path.parent / target_path).resolve()
+        if resolved == human_docs_root or human_docs_root in resolved.parents:
+            errors.append(f'{path.relative_to(ROOT)}: agent skill depends on human-only docs/: {target}')
 
 # Validate local Markdown links throughout the repository. Ignore examples in fenced blocks.
 link_pattern = r'(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)'
