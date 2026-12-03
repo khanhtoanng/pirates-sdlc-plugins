@@ -40,7 +40,7 @@ class ContractTests(unittest.TestCase):
             item for item in scenarios["scenarios"] if item["task_type"] != "bug"
         ]
         errors = validate_contracts(scenarios, self.host_cases)
-        self.assertTrue(any("missing required task-type coverage: bug" in error for error in errors))
+        self.assertTrue(any("missing task-type coverage: bug" in error for error in errors))
 
     def test_unknown_scenario_reference_fails(self):
         host_cases = copy.deepcopy(self.host_cases)
