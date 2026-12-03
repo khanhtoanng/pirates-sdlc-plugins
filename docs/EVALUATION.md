@@ -27,6 +27,20 @@ Judge whether a human can understand what is being accepted and whether Develope
 
 Implementation and review runs should also show that the agent traces relevant callers and contracts before choosing a solution, reuses existing capabilities instead of adding speculative layers, preserves necessary safeguards and tests risky logic. Reviewer findings must describe a concrete trigger and impact, including affected code outside the diff when relevant. Compare before/after host runs using the same fixture and prompts.
 
+## Discovery interviews and reflection
+
+Seven new manual scenarios cover decision-frontier quality, skipping interviews when requirements are clear, evidence-scoped reflection, lesson recurrence and proposal-only promotion. They are catalog entries, not completed host evals.
+
+| Capability | Human-evaluation checks |
+|---|---|
+| Intent | Inspect context first; separate facts from WHY/WHO/scope decisions; ask only the dependency-safe frontier; make recommendations explicit. |
+| Spec | Inspect contracts/tests first; ask only consequential WHAT decisions; keep `coverage.md` as the sole classifier. |
+| Stop condition | Skip redundant questions and do not add an approval gate. |
+| Reflection | Use only selected task evidence; cite each lesson; separate task/project/plugin/host/evaluation scope. |
+| Promotion | Require two independently evidenced occurrences for recurrence; investigate one severe safety failure immediately; propose rather than mutate shared assets. |
+
+`sdlc-reflect` is opt-in. It returns Accepted, Rejected and Backlog findings. It does not persist conversations, inspect unrelated transcripts, edit the plugin, reroute models or create PRs. Candidate changes require a separately authorized task and relevant regression checks.
+
 ## Evaluation data contract and run evidence
 
 The scenario catalog and executable host cases have separate responsibilities:
