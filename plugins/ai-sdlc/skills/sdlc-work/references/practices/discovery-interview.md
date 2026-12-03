@@ -4,7 +4,7 @@ Use this shared practice in Intent and Spec when consequential owner decisions r
 
 ## Guardrails
 
-- Inspect the request, repository, existing contracts, tests and accepted decisions before asking. Resolve factual unknowns yourself when evidence is available.
+- Inspect the request, repository, existing contracts, tests and accepted decisions before asking. Resolve factual unknowns from repository evidence when available.
 - Ask the owner only about consequential product decisions that cannot be established from evidence.
 - Keep facts, assumptions, recommendations and owner decisions distinct. A recommendation is proposed, never accepted by silence.
 - Ask only questions whose prerequisites are settled. Do not ask dependent questions prematurely.
