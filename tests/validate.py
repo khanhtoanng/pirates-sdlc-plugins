@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins" / "ai-sdlc"
 SKILLS = PLUGIN / "skills"
 REFS = SKILLS / "sdlc-work" / "references"
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 errors = []
 
 
@@ -41,7 +41,7 @@ for label, path in [
         check(manifest.get("skills") == "./skills/" and manifest.get("agents") == "./agents/",
               "Cursor: native component path mismatch")
 
-for name in ("sdlc-work", "sdlc-setup", "sdlc-doctor"):
+for name in ("sdlc-work", "sdlc-setup", "sdlc-doctor", "sdlc-reflect"):
     path = SKILLS / name / "SKILL.md"
     check(path.is_file(), f"missing skill {name}")
     if path.is_file():
@@ -58,7 +58,7 @@ required_references = (
     "roles/reviewer", "roles/researcher",
     "practices/coverage", "practices/workspace", "practices/review",
     "practices/tdd", "practices/delegation", "practices/integrations",
-    "practices/smallest-change",
+    "practices/smallest-change", "practices/discovery-interview", "practices/learning",
 )
 for name in required_references:
     check((REFS / f"{name}.md").is_file(), f"missing reference {name}.md")
@@ -179,6 +179,22 @@ check(not (PLUGIN / "mcp.json").exists(), "unexpected automatic MCP")
 check((ROOT / "docs/TASK_ROUTES.md").is_file(), "human task routes missing")
 check((ROOT / "docs/MODEL_ROUTING.md").is_file(), "human model-routing guide missing")
 check((ROOT / "docs/IMPROVEMENT_ROADMAP.md").is_file(), "improvement roadmap missing")
+reflect_skill = (SKILLS / "sdlc-reflect/SKILL.md").read_text(encoding="utf-8")
+check("disable-model-invocation: true" in reflect_skill,
+      "sdlc-reflect must be explicit opt-in")
+check("../sdlc-work/references/practices/learning.md" in reflect_skill,
+      "sdlc-reflect must load the shared learning practice")
+discovery = (REFS / "practices/discovery-interview.md").read_text(encoding="utf-8")
+learning = (REFS / "practices/learning.md").read_text(encoding="utf-8")
+intent = (REFS / "roles/intent.md").read_text(encoding="utf-8")
+spec = (REFS / "roles/spec.md").read_text(encoding="utf-8")
+check("practices/discovery-interview.md" in intent and "practices/discovery-interview.md" in spec,
+      "Intent and Spec must use the shared discovery interview")
+check("practices/coverage.md" in spec, "Spec must retain coverage.md as its sole classifier")
+for phrase in ("current question frontier", "repository evidence", "Yes accepts", "approval gate"):
+    check(phrase.lower() in discovery.lower(), f"discovery interview missing contract: {phrase}")
+for phrase in ("two independent occurrences", "severe safety", "proposal-only", "unrelated workspaces"):
+    check(phrase.lower() in learning.lower(), f"learning practice missing safeguard: {phrase}")
 
 # Practice ownership and role-to-practice references.
 developer = (REFS / 'roles/developer.md').read_text(encoding='utf-8')
