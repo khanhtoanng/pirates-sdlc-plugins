@@ -3,32 +3,32 @@ import hashlib
 import json
 from pathlib import Path
 
-ROUTES = {
-    "feature": ("intent", "spec", "plan", "implementation", "review"),
-    "bug": ("diagnosis_plan", "implementation", "review"),
-    "spike": ("scope", "research", "experiment_plan", "experiment", "decision"),
+# Ordered stage-to-artifact mapping is the single source for both route order
+# and artifact filenames. ROUTES/ARTIFACTS remain derived compatibility views.
+STAGE_ARTIFACTS = {
+    "feature": (
+        ("intent", "01-intent.md"),
+        ("spec", "02-spec.md"),
+        ("plan", "03-plan.md"),
+        ("implementation", "04-implementation.md"),
+        ("review", "05-review.md"),
+    ),
+    "bug": (
+        ("diagnosis_plan", "01-diagnosis-plan.md"),
+        ("implementation", "02-implementation.md"),
+        ("review", "03-review.md"),
+    ),
+    "spike": (
+        ("scope", "01-scope.md"),
+        ("research", "02-research.md"),
+        ("experiment_plan", "03-experiment-plan.md"),
+        ("experiment", "04-experiment.md"),
+        ("decision", "05-decision.md"),
+    ),
 }
-ARTIFACTS = {
-    "feature": {
-        "intent": "01-intent.md",
-        "spec": "02-spec.md",
-        "plan": "03-plan.md",
-        "implementation": "04-implementation.md",
-        "review": "05-review.md",
-    },
-    "bug": {
-        "diagnosis_plan": "01-diagnosis-plan.md",
-        "implementation": "02-implementation.md",
-        "review": "03-review.md",
-    },
-    "spike": {
-        "scope": "01-scope.md",
-        "research": "02-research.md",
-        "experiment_plan": "03-experiment-plan.md",
-        "experiment": "04-experiment.md",
-        "decision": "05-decision.md",
-    },
-}
+ROUTES = {task: tuple(stage for stage, _ in entries)
+          for task, entries in STAGE_ARTIFACTS.items()}
+ARTIFACTS = {task: dict(entries) for task, entries in STAGE_ARTIFACTS.items()}
 RECORD = Path(".sdlc/changes/eval-task")
 
 

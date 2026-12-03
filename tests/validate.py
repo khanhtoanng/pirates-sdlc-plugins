@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins" / "ai-sdlc"
 SKILLS = PLUGIN / "skills"
 REFS = SKILLS / "sdlc-work" / "references"
+sys.path.insert(0, str(ROOT / "tests" / "evals"))
+from validate_contracts import validate_contracts
 VERSION = "0.10.0"
 errors = []
 
@@ -146,37 +148,15 @@ for task in ("feature", "bug", "spike"):
           f"{task} workflow missing Extended artifact rules")
 
 grade_text = (ROOT / "tests/evals/grade.py").read_text(encoding="utf-8")
-route_section = grade_text.split("ROUTES = {", 1)[1].split("}", 1)[0]
-check("verification" not in route_section,
-      "evaluation grader still has standalone verification stage")
-check("ARTIFACTS" in grade_text, "evaluation grader lacks role-to-artifact mapping")
+check("STAGE_ARTIFACTS = {" in grade_text,
+      "evaluation grader must have one ordered stage-to-artifact source")
+check("ROUTES = {task:" in grade_text and "ARTIFACTS = {task:" in grade_text,
+      "evaluation route and artifact views must be derived from STAGE_ARTIFACTS")
 
-suite = read_json(ROOT / "tests/evals/scenarios.json")
-check(suite.get("schema_version") == 1, "eval suite schema_version mismatch")
-cases = suite.get("scenarios", [])
-check(isinstance(cases, list) and len(cases) >= 9, "too few behavioral evaluation scenarios")
-required_scenarios = {
-    "intent_decision_frontier", "spec_decision_frontier", "discovery_skips_clear_requests",
-    "reflection_evidence_scope", "reflection_routing_and_recurrence",
-    "reflection_fix_layer", "reflection_no_auto_mutation",
-}
-scenario_ids = {case.get("id") for case in cases if isinstance(case, dict)}
-check(required_scenarios.issubset(scenario_ids),
-      "missing discovery interview or reflection evaluation scenarios")
-if isinstance(cases, list):
-    ids = [case.get("id") for case in cases if isinstance(case, dict)]
-    check(len(ids) == len(set(ids)), "duplicate evaluation scenario IDs")
-    check({"feature", "bug", "spike"}.issubset(
-              {case.get("task_type") for case in cases if isinstance(case, dict)}),
-          "evaluation scenarios must cover feature, bug and spike task types")
-    for case in cases:
-        if isinstance(case, dict):
-            required = case.get("required")
-            check(isinstance(required, list) and bool(required),
-                  f"{case.get('id')}: missing expected checks")
-            if isinstance(required, list):
-                check(len(required) == len(set(required)),
-                      f"{case.get('id')}: duplicate expected checks")
+for contract_error in validate_contracts(
+        read_json(ROOT / "tests/evals/scenarios.json"),
+        read_json(ROOT / "tests/evals/host_cases.json")):
+    errors.append(f"eval contract: {contract_error}")
 
 for path in PLUGIN.rglob("*.md"):
     txt = path.read_text(encoding="utf-8")
@@ -296,13 +276,6 @@ for path in PLUGIN.rglob('*.md'):
     content = path.read_text(encoding='utf-8')
     check('core/human-gates.md' not in content,
           f'stale removed human-gates reference in {path.relative_to(ROOT)}')
-
-required_ids = {case.get('id') for case in cases if isinstance(case, dict)}
-for expected_id in ('research_evidence_quality', 'architect_tradeoffs_operational_risk',
-                    'parallel_independent_ac_slices', 'parallel_dependent_slices_serial',
-                    'review_findings_severity', 'smallest_complete_change',
-                    'review_impact_beyond_diff'):
-    check(expected_id in required_ids, f'missing behavioral eval {expected_id}')
 
 if errors:
     print("\n".join("FAIL: " + error for error in errors))

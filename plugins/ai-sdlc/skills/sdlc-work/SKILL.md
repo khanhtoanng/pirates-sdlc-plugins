@@ -18,9 +18,7 @@ Execute the workflow from this installed plugin. Do not generate project harness
 
 ## Task records
 
-Follow references/core/modes.md for mode-specific persistence. Every durable plugin-generated record must use one canonical task directory under `.sdlc/changes/<task-id>/` in a selected task-home root. External tickets, issues, PRs and ADRs are source references, not alternate state stores. The Coordinator selects and creates the directory, checks write authorization, and passes its path to every role. Do not create duplicate records in participating repositories.
-
-Quick creates no record by default; Standard creates a compact `task.md` when continuity is needed; Extended requires `state.json` and applicable stage artifacts before the first stage. If required storage is unavailable, report `HANDOFF: NOT DURABLE`; do not silently fall back.
+`references/core/modes.md` is the sole authority for task-home selection, persistence by mode, artifact/state schemas, approval checkpoints, resume and persistence failures. Follow it; roles must not create alternate task records.
 
 ## Execute
 
