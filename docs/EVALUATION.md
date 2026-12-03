@@ -25,7 +25,9 @@ The behavioral catalog includes dedicated Spec and Architect output scenarios. R
 
 Judge whether a human can understand what is being accepted and whether Developer can act from the plan without reconstructing the design from prose. A valid Markdown table may still be too vague, verbose or unsupported by repository evidence.
 
-Implementation and review runs should also show that the agent traces relevant callers and contracts before choosing a solution, reuses existing capabilities instead of adding speculative layers, preserves necessary safeguards and tests risky logic. Reviewer findings must describe a concrete trigger and impact, including affected code outside the diff when relevant. Compare before/after host runs using the same fixture and prompts.
+Implementation and review runs should also show that the agent traces relevant callers and contracts, reuses existing capabilities, and keeps behavior tied to accepted ACs. For meaningful design decisions, check that a proposed pattern solves an observed problem; simple changes should not be over-designed. Comments should explain non-obvious rationale or contracts, not narrate code. Reviewer findings must describe a concrete trigger and impact. Compare runs with the same fixture and prompts.
+
+The manual scenarios `feature_scope_discipline`, `design_pattern_selection`, `simple_feature_no_forced_pattern` and `code_comment_quality` assess these behaviors. They are human-reviewed catalog cases, not automated host coverage.
 
 ## Discovery interviews and reflection
 
