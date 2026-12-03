@@ -8,6 +8,24 @@ SCENARIOS = HERE / "scenarios.json"
 HOST_CASES = HERE / "host_cases.json"
 TASK_TYPES = {"feature", "bug", "spike", "general"}
 EXECUTION_TYPES = {"host", "manual"}
+MIN_SCENARIO_COUNT = 9
+REQUIRED_TASK_TYPES = {"feature", "bug", "spike"}
+REQUIRED_SCENARIOS = {
+    "intent_decision_frontier",
+    "spec_decision_frontier",
+    "discovery_skips_clear_requests",
+    "reflection_evidence_scope",
+    "reflection_routing_and_recurrence",
+    "reflection_fix_layer",
+    "reflection_no_auto_mutation",
+    "research_evidence_quality",
+    "architect_tradeoffs_operational_risk",
+    "parallel_independent_ac_slices",
+    "parallel_dependent_slices_serial",
+    "review_findings_severity",
+    "smallest_complete_change",
+    "review_impact_beyond_diff",
+}
 
 
 def validate_contracts(scenario_doc, host_doc):
@@ -24,6 +42,9 @@ def validate_contracts(scenario_doc, host_doc):
         return errors + ["scenarios.json: scenarios must be a list"]
     if not isinstance(cases, list):
         return errors + ["host_cases.json: cases must be a list"]
+
+    if len(scenarios) < MIN_SCENARIO_COUNT:
+        errors.append(f"scenarios.json: expected at least {MIN_SCENARIO_COUNT} behavioral scenarios")
 
     scenario_by_id = {}
     for index, scenario in enumerate(scenarios):
@@ -49,6 +70,14 @@ def validate_contracts(scenario_doc, host_doc):
             errors.append(f"{scenario_id}: required entries must be non-empty strings")
         elif len(required) != len(set(required)):
             errors.append(f"{scenario_id}: duplicate required checks")
+
+    missing_scenarios = sorted(REQUIRED_SCENARIOS - set(scenario_by_id))
+    if missing_scenarios:
+        errors.append("scenarios.json: missing required scenarios: " + ", ".join(missing_scenarios))
+    present_task_types = {scenario.get("task_type") for scenario in scenario_by_id.values()}
+    missing_task_types = sorted(REQUIRED_TASK_TYPES - present_task_types)
+    if missing_task_types:
+        errors.append("scenarios.json: missing task-type coverage: " + ", ".join(missing_task_types))
 
     case_ids = set()
     referenced = set()

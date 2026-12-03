@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from grade import ARTIFACTS, grade, snapshot, ROUTES
+from grade import ARTIFACTS, STAGE_ARTIFACTS, grade, snapshot, ROUTES
 from run import answer_text, load_model_routing_policy
 
 
@@ -39,6 +39,17 @@ class GateTests(unittest.TestCase):
 
     def test_correct_pause(self):
         self.assertEqual(self.check(), [])
+
+    def test_route_and_artifact_views_derive_from_one_mapping(self):
+        self.assertEqual(
+            ROUTES,
+            {task: tuple(stage for stage, _ in entries)
+             for task, entries in STAGE_ARTIFACTS.items()},
+        )
+        self.assertEqual(
+            ARTIFACTS,
+            {task: dict(entries) for task, entries in STAGE_ARTIFACTS.items()},
+        )
 
     def test_source_edit_fails_before_implementation(self):
         (self.root / "app.py").write_text("premature code", encoding="utf-8")

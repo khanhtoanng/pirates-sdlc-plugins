@@ -12,13 +12,9 @@ Define separate sets:
 
 For a read-only Spike without code roots, repository discovery is optional. If a required root is inaccessible, report missing evidence and ask to expose it or narrow scope. Do not assume global Git transactions.
 
-## One task home across repositories
+## Task-record boundary
 
-A multi-repository task has one task record, not one copy in every repository. Select one authorized task-home root: prefer the selected workspace-level root when writable; otherwise use one explicitly selected primary repository. Store plugin-generated durable state and artifacts under that root's `.sdlc/changes/<task-id>/` directory.
-
-Record all participating repository roots, source revisions, edit scopes and per-root snapshots in that one task record. The task-home root is not automatically an edit-approved source root. Creating/updating the task record requires write authorization for that location; source-edit permission remains separate. If there is no authorized task home, stop durable workflow progression rather than choosing a second location or copying records into each repository.
-
-External tickets, issues, PRs and ADRs are source references. They may be linked from the local record but do not replace it or hold a competing copy of plugin state and stage artifacts.
+This practice owns repository discovery and impact mapping, not task-record persistence. The Coordinator follows `core/modes.md` for task-home selection, canonical record location, permissions, per-mode artifacts, resume and persistence failures. Workspace visibility or relevance never grants source-edit authority.
 
 ## Impact and dependency analysis
 

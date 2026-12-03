@@ -34,7 +34,7 @@ Workflow files define role applicability, order and Extended artifact names. Arc
 
 ## Model routing
 
-The Coordinator resolves role-to-model assignments from `plugins/ai-sdlc/config/model-routing.json`. Intent, Spec and Architect (Plan) request Claude Opus 5.5 with host-default effort and no per-role override. The Coordinator records actual selection only from host-generated evidence; see [Model routing](MODEL_ROUTING.md). Model choice does not change role ownership or approval gates.
+The Coordinator resolves role-to-model assignments from `plugins/ai-sdlc/config/model-routing.json`; this architecture document does not duplicate model assignments. The Coordinator records actual selection only from host-generated evidence; see [Model routing](MODEL_ROUTING.md). Model choice does not change role ownership or approval gates.
 
 ## Shared practice ownership
 
@@ -53,9 +53,7 @@ The Coordinator resolves role-to-model assignments from `plugins/ai-sdlc/config/
 
 ## Task-record ownership
 
-Durable plugin-generated records live in one canonical task directory under `.sdlc/changes/<task-id>/` relative to a selected task-home root. Quick has no record by default; Standard uses one compact `task.md` when continuity is needed; Extended requires `state.json` and applicable stage artifacts. External tickets, PRs and ADRs remain source references rather than alternate plugin-state stores. Multi-repository work uses one selected workspace/primary root.
-
-The Coordinator selects and creates the directory and passes its path to every role. Record-write permission and source-edit permission are separate. See [Task records](TASK_RECORDS.md).
+The normative persistence and state-transition contract lives in `core/modes.md`; the human-facing location and file guide is [Task records](TASK_RECORDS.md).
 
 ## Evidence and authority
 

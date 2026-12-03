@@ -64,9 +64,9 @@ Parallel implementation does not replace the single canonical AC set, Developer'
 After any authorized Feature/Bug project-code change, `AI_PASS` requires a genuinely fresh Reviewer context that did not implement the changed code and inspected the current identified snapshot. Do not dispatch an independent Reviewer for a read-only Spike or scratch-only POC.
 
 - Verify actual host dispatch and fresh context; a role prompt or a second message in the implementer's context is not independence.
-- Give the Reviewer accepted expectations, approved plan/diagnosis, current per-root snapshot identity, actual diff (including relevant untracked files), and observed test evidence.
+- Give the Reviewer the complete canonical instructions from `roles/reviewer.md`, accepted expectations, approved plan/diagnosis, current per-root snapshot identity, actual diff (including relevant untracked files), observed test evidence and known exclusions. Host agent profiles are adapters only; they must not carry separate review procedures.
 - Do not give the Reviewer source-edit authority merely to collect evidence.
-- Reviewer findings and verdict format are defined in `roles/reviewer.md`. Any repair invalidates affected evidence and requires Developer re-verification plus a fresh review. Escalate after at most three AI repair/review cycles.
+- Any repair invalidates affected evidence and requires Developer re-verification plus a fresh review. Escalate after at most three AI repair/review cycles.
 
 ## Host capabilities
 

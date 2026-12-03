@@ -2,16 +2,11 @@
 
 This file defines how the Coordinator applies `config/model-routing.json`. The JSON file is the single source of truth for role assignments; this document owns resolution, host adaptation, fallback and evidence reporting.
 
-## Default policy
+## Policy ownership
 
-| Role | Canonical model | Effort policy | Dispatch |
-|---|---|---|---|
-| Intent | Claude Opus 5.5 (`claude-opus-5-5`) | host default | Native role agent |
-| Spec | Claude Opus 5.5 (`claude-opus-5-5`) | host default | Native role agent |
-| Architect (Feature plan and Bug diagnosis/plan) | Claude Opus 5.5 (`claude-opus-5-5`) | host default | Native role agent |
-| All other roles | Parent/session model | host default | Inline by default |
+`config/model-routing.json` is the only source of role assignments, canonical model names, host-specific model IDs, effort policy, dispatch strategy and fallback. This procedure intentionally does not repeat that matrix. The word **Plan** refers to the Architect role; it is not a separate role or configuration key.
 
-The word **Plan** refers to the Architect role; it is not a separate role. Unlisted roles use the defaults in `config/model-routing.json`. The model assignments do not change stage order, role ownership, approval requirements, or edit authority.
+Model assignments do not change stage order, role ownership, approval requirements or edit authority.
 
 ## Resolution procedure
 
@@ -34,14 +29,9 @@ When the host exposes the effective effort, record it. Otherwise use `unknown`; 
 
 ## Host adapters
 
-| Host | Requested model mapping | Effort behavior | Verification / fallback |
-|---|---|---|---|
-| Claude Code | `claude-opus-5-5` in the native `sdlc-opus-stage` agent profile | Omit the per-agent override; host default applies | Require host-generated dispatch/runtime evidence. If unavailable, report `not_verified`. |
-| Cursor | Discover the exact Opus 5.5 identifier exposed to the active Task/subagent tool; never invent a slug | Omit a separate override. A model slug that encodes effort determines the actual effort | Treat support as unverified until a real dispatch smoke test proves the selected model. Agent discovery or frontmatter alone is insufficient. |
-| GitHub Copilot | `claude-opus-5.5` in the Copilot custom-agent profile | Omit reasoning-level fields; host default applies | Availability is plan/organization dependent. Require host trace evidence; otherwise report fallback or `not_verified`. |
-| Codex | No Anthropic Opus mapping is declared | Omit model-specific effort | Use the parent model under the configured fallback and report it; do not claim Opus 5.5. |
+The selected adapter's model ID, effort behavior and verification/fallback policy are owned by `config/model-routing.json` under `host_adapters`. Use `hosts/*.md` for broader host capability and invocation constraints. Do not duplicate provider IDs or routing claims in this procedure.
 
-Host capabilities and model availability can change. Adapter documentation and real traces take precedence over assumed capability. The matrix is policy, not proof that a user's account can access a model.
+Host capabilities and model availability can change. A declared mapping is not proof that a user's account can access the model.
 
 ## Coordinator route receipt
 

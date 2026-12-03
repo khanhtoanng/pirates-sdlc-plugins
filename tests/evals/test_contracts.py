@@ -19,6 +19,29 @@ class ContractTests(unittest.TestCase):
         errors = validate_contracts(self.scenarios, self.host_cases)
         self.assertEqual(errors, [])
 
+    def test_required_scenario_catalog_is_enforced(self):
+        scenarios = copy.deepcopy(self.scenarios)
+        scenarios["scenarios"] = [
+            item for item in scenarios["scenarios"]
+            if item["id"] != "reflection_no_auto_mutation"
+        ]
+        errors = validate_contracts(scenarios, self.host_cases)
+        self.assertTrue(any("missing required scenarios" in error for error in errors))
+
+    def test_minimum_scenario_count_is_enforced(self):
+        scenarios = copy.deepcopy(self.scenarios)
+        scenarios["scenarios"] = scenarios["scenarios"][:8]
+        errors = validate_contracts(scenarios, self.host_cases)
+        self.assertTrue(any("expected at least" in error for error in errors))
+
+    def test_required_task_type_coverage_is_enforced(self):
+        scenarios = copy.deepcopy(self.scenarios)
+        scenarios["scenarios"] = [
+            item for item in scenarios["scenarios"] if item["task_type"] != "bug"
+        ]
+        errors = validate_contracts(scenarios, self.host_cases)
+        self.assertTrue(any("missing required task-type coverage: bug" in error for error in errors))
+
     def test_unknown_scenario_reference_fails(self):
         host_cases = copy.deepcopy(self.host_cases)
         host_cases["cases"][0]["scenario_ids"] = ["does_not_exist"]

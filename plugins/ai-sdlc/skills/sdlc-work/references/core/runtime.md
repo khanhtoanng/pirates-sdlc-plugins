@@ -20,9 +20,7 @@ Do not copy stage checklists, artifact maps, TDD steps or host-specific dispatch
 - Distinguish OBSERVED, SOURCE_BACKED, OWNER_ACCEPTED (with scope/revision), PROPOSED, ASSUMPTION, UNKNOWN, NOT RUN and NOT VERIFIED.
 - Inspect project instructions, request/source and Git state before editing. Preserve staged, unstaged and untracked user work.
 - Keep one canonical Feature AC revision, one original Bug symptom/expected contract with qualified reproduction evidence, or one bounded Spike question and decision.
-- Every durable plugin-generated task record must be under `.sdlc/changes/<task-id>/` in one selected task-home root. External issues, tickets, PRs and ADRs are source references, not alternate stores for plugin state or stage artifacts.
-- Quick creates no task record by default. Standard creates one compact `task.md` when continuity is needed. Extended requires `state.json` and applicable stage artifacts before its first stage.
-- The Coordinator selects/creates the task directory and passes the same canonical path to every role. Roles must not choose alternate locations or create duplicate per-repository records.
+- Delegate task-home selection, mode-specific persistence, artifact/state schemas, approval checkpoints, resume and persistence-failure handling to `core/modes.md`; this file must not restate or override that contract.
 - Create no downstream artifact or dispatch until the selected workflow's prerequisites and approval gates pass.
 - Apply the configured role model before dispatch. A requested model is not an actual model selection until host evidence confirms it; report fallback or NOT VERIFIED honestly.
 
@@ -40,7 +38,6 @@ Do not copy stage checklists, artifact maps, TDD steps or host-specific dispatch
 - Before each handoff, verify the prior role's documented exit conditions, required evidence, scope and current source/snapshot. A role's READY is a proposal; the Coordinator validates it.
 - Recheck authority, excluded roots and material unknowns at every transition and after resume.
 - Any relevant code or source change invalidates affected verification. A change after review requires fresh verification and independent review.
-- If required task state cannot be persisted in the canonical task directory, report HANDOFF: NOT DURABLE; never silently fall back to a tracker, host state or another folder, and never claim reliable resume.
 - AI_PASS is evidence from a fresh independent Reviewer for the exact identified snapshot; it is not human acceptance, merge or deployment authorization.
 
 ## Completion
