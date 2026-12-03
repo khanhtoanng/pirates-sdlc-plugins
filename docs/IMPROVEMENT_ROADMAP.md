@@ -4,7 +4,7 @@ This roadmap converts the current evaluation findings and the pstack research in
 
 ## Baseline observed on the repository revision reviewed
 
-The declared scenario catalogue contains 36 scenarios. Six are linked to executable host cases and 30 are manual-only. The host runner already captures JSONL traces, fixture snapshots, changed files, artifacts and plugin/runner revisions. The runner manifest records the policy from the selected candidate plugin (or no policy for `--no-plugin`), but this is configuration provenance, not proof of the model that executed. Actual model identity, host CLI version, token usage and model cost are not all collected.
+The declared scenario catalogue contained 29 scenarios at the reviewed baseline. Six were linked to executable host cases and 23 were manual-only. The host runner already captures JSONL traces, fixture snapshots, changed files, artifacts and plugin/runner revisions. The runner manifest records the policy from the selected candidate plugin (or no policy for `--no-plugin`), but this is configuration provenance, not proof of the model that executed. Actual model identity, host CLI version, token usage and model cost are not all collected.
 
 The Quick Feature host case checks route output, resulting behavior, an independent fixture assertion and absence of unnecessary task artifacts. It does not currently assert that a fresh independent Reviewer ran. The manual `feature_low_risk` scenario does include independent-review expectations. Keep these distinct when interpreting a smoke-run pass rate.
 
