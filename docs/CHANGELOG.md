@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added a shared decision-driven discovery interview for Intent and Spec, with dependency-aware question rounds and explicit recommendations. Existing `coverage.md` remains the sole requirement classifier.
+- Added the opt-in `sdlc-reflect` skill and shared evidence-scoped learning policy. Reflection proposes improvements only; it does not scan unrelated transcripts, mutate shared instructions, change model routing or open PRs.
+- Added seven manual eval scenarios for discovery quality, unnecessary questioning, evidence scope, recurrence and promotion safeguards. Bumped plugin manifests to 0.10.0.
+
 - Added a central role-based model router: Intent, Spec and Architect/Plan request Claude Opus 5.5; `host_default` omits per-role effort overrides without promising numeric inheritance, and Coordinator-owned receipts require host evidence.
 - Added host-native Opus stage-agent profiles, route observability, offline routing-policy tests and maintainer documentation.
 - Added a prioritized improvement roadmap based on the eval review and Cursor pstack patterns.

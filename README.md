@@ -1,6 +1,6 @@
 # AI SDLC — local-first plugin for Claude Code, Cursor, Codex and GitHub Copilot
 
-**Version 0.8.0.** One installed plugin coordinates engineering work across one or more repositories. It does not generate project harness files or install hooks, MCPs or integrations by default.
+**Version 0.10.0.** One installed plugin coordinates engineering work across one or more repositories. It does not generate project harness files or install hooks, MCPs or integrations by default.
 
 ## Choose a task type and mode
 
@@ -28,7 +28,7 @@ Start with the [human user guide](docs/USER_GUIDE.md), then use the [documentati
 - **GitHub Copilot CLI:** `copilot -p "Use /sdlc-work feature standard Add customer status" --plugin-dir /path/to/plugins/ai-sdlc`
 - **Codex:** `sdlc-work spike standard Compare two approaches for offline sync`
 
-Optional skills: `sdlc-setup` inspects or configures an approved workspace; `sdlc-doctor` checks plugin and host readiness.
+Optional skills: `sdlc-setup` inspects or configures an approved workspace; `sdlc-doctor` checks plugin and host readiness; `sdlc-reflect` reviews selected completed-run evidence and proposes improvements.
 
 ## Task records
 

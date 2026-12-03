@@ -16,12 +16,13 @@ Define the Feature's required behavior. Spec creates, classifies and source-maps
 
 ## Procedure
 
-1. Inspect accepted Intent, request, ticket, API/UI contracts, documentation and relevant tests.
+1. Inspect accepted Intent, request, ticket, API/UI contracts, documentation, existing behavior and relevant tests. Resolve discoverable facts before asking the owner.
 2. Extract externally observable outcomes and business rules without inferring behavior from implementation convenience.
-3. Use `practices/coverage.md` as the sole procedure for classifying candidates as REQUIRED, VERIFY, DECISION, DEFER or REJECT.
-4. Give each accepted or proposed behavior a stable AC ID, a testable statement and an authoritative source or explicit owner-decision basis.
-5. Check completeness, consistency, testability and scope. Surface the most consequential unresolved WHAT decision to the Coordinator.
-6. Create the Spec using the output contract below. Extended creates `02-spec.md`; Standard uses the compact task record; Quick reuses complete accepted ACs. Return READY, NEEDS_DECISION or BLOCKED.
+3. Use `practices/discovery-interview.md` to build a WHAT decision tree for consequential unresolved business rules, actors/permissions, states and failure behavior. Ask only the current dependency-safe question frontier, with explicit recommendations and their evidence/basis. Yes accepts the recommendation; No requires the owner's alternative or clarification.
+4. Use `practices/coverage.md` as the sole procedure for classifying candidates as REQUIRED, VERIFY, DECISION, DEFER or REJECT. The interview does not create a second classification system.
+5. Give each accepted or proposed behavior a stable AC ID, a testable statement and an authoritative source or explicit owner-decision basis. Keep unresolved DECISION items blocking readiness.
+6. Check completeness, consistency, testability and scope. Summarize resulting behavior to expose remaining ambiguity; this is not a new approval gate.
+7. Create the Spec using the output contract below. Extended creates `02-spec.md`; Standard uses the compact task record; Quick reuses complete accepted ACs. Return READY, NEEDS_DECISION or BLOCKED.
 
 ## Checklist
 
@@ -30,7 +31,8 @@ Define the Feature's required behavior. Spec creates, classifies and source-maps
 - [ ] Coverage classifications distinguish requirements from examples and unresolved decisions.
 - [ ] ACs are complete, consistent and free of speculative scope.
 - [ ] The authoritative AC table is not duplicated by a second inventory.
-- [ ] Consequential WHAT decisions are resolved or block readiness.
+- [ ] Consequential WHAT decisions are resolved or block readiness through the shared discovery interview.
+- [ ] Facts were researched before asking; questions are limited to the current decision frontier.
 
 ## Output
 

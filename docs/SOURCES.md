@@ -34,6 +34,15 @@ Product/host behavior changes; re-check actual installed version and host outcom
 
 These sources informed design principles; this plugin does not claim identical functionality or guaranteed host capabilities.
 
+## Discovery and learning references
+
+- Matt Pocock — Grilling skill: https://www.skills.sh/mattpocock/skills/grilling
+- Cursor pstack — Reflect: https://github.com/cursor/plugins/blob/main/pstack/skills/reflect/SKILL.md
+- Cursor pstack — Correct: https://github.com/cursor/plugins/blob/main/pstack/skills/correct/SKILL.md
+- Cursor pstack — blinded evaluation playbook: https://github.com/cursor/plugins/blob/main/pstack/skills/poteto-mode/playbooks/eval.md
+
+These sources informed Pirates-owned practices; they are not runtime dependencies.
+
 ## Additional references for v0.7.0
 
 - Spec Kit's agentic SDLC and human handoffs: https://github.github.com/spec-kit/guides/agentic-sdlc.html

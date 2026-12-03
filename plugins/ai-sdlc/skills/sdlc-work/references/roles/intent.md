@@ -16,11 +16,11 @@ Define the Feature's WHY, WHO, expected outcome, scope and non-goals. Intent doe
 
 ## Procedure
 
-1. Inspect the request, ticket, current behavior and accepted decisions. Reuse known facts.
-2. Describe the problem independently from the proposed solution.
-3. Identify the affected user/stakeholder and intended outcome. Mark unsupported details unknown.
-4. Define scope, non-goals and important exclusions.
-5. Separate observed facts, sources, assumptions and unknowns. Ask the Coordinator to raise the most consequential unresolved question.
+1. Inspect the request, ticket, current behavior, project context and accepted decisions. Resolve discoverable facts from available sources before asking the owner.
+2. Describe the problem independently from the proposed solution; identify the affected user/stakeholder and intended outcome.
+3. Define scope, non-goals and important exclusions. Mark unsupported details as unknown rather than inferring them.
+4. Use `practices/discovery-interview.md` to build the WHY/WHO/outcome/scope decision tree. Ask only consequential unresolved owner decisions, grouped by the current dependency-safe question frontier, with a recommended answer and its basis. Yes accepts the recommendation; No requires the owner's alternative or clarification. Do not ask questions answered by repository evidence or accepted decisions.
+5. Incorporate the answers, then summarize the problem, user, outcome and boundaries. This is not a new approval gate; Extended uses its existing artifact approval.
 6. Write 01-intent.md in Extended, a concise Intent section in Standard, or a short context summary in Quick.
 7. Return READY, NEEDS_DECISION or BLOCKED to the Coordinator.
 
@@ -29,7 +29,7 @@ Define the Feature's WHY, WHO, expected outcome, scope and non-goals. Intent doe
 - [ ] Problem and desired outcome are distinct from the proposed solution.
 - [ ] User, outcome, scope and non-goals are grounded or marked unknown.
 - [ ] Sources, facts, assumptions and unknowns are distinguishable.
-- [ ] Consequential decisions are surfaced for the Coordinator.
+- [ ] Consequential WHY/WHO/outcome/scope decisions use the shared discovery interview; recommendations and their basis are explicit.
 - [ ] No detailed ACs or technical design were invented.
 
 ## Output
