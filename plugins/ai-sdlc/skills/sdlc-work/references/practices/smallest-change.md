@@ -16,7 +16,7 @@ Use repository evidence to understand the project's existing patterns and expect
 
 ## Choose the first option that fully satisfies the accepted outcome
 
-1. **Does it need to exist?** Remove unrequested behavior, flexibility, options and polish. Keep every accepted requirement and mandatory safeguard.
+1. **Does it need to exist?** Every behavior change must serve an accepted AC or a necessary implementation prerequisite. Remove unrelated features, flexibility, options and polish. Raise genuinely necessary out-of-scope behavior for a decision.
 2. **Already in this codebase?** Reuse an existing helper, component, service or established pattern. Prefer the project's existing abstraction over introducing a competing one.
 3. **Standard library or platform feature?** Use it when it fits project conventions and does not bypass an established project capability.
 4. **Already-installed dependency?** Reuse it when it is the simplest compatible choice. Do not add a dependency for a small capability the project or platform already provides.
@@ -24,6 +24,11 @@ Use repository evidence to understand the project's existing patterns and expect
 6. **Otherwise, add the minimum new code** that safely completes the requirement.
 
 Compare alternatives only when the choice materially affects correctness, compatibility, security, operational cost or maintainability. Explain the decisive trade-off; do not invent weighted scores or hypothetical future needs.
+
+## Design and comments
+
+- Follow the repository's existing design conventions first. For meaningful design decisions, consider a named pattern or domain structure only when it solves an observed problem, such as interchangeable strategies, an external-system adapter or complex state transitions. State why it fits, or say **no new pattern is needed**. Never introduce a pattern for its own sake.
+- Comments should explain why, a non-obvious invariant, a public contract or a constraint imposed by an external system. Remove comments that merely narrate the code, stale explanations and commented-out implementations. Keep valid legal headers and useful API/constraint documentation.
 
 ## Keep the change complete and safe
 

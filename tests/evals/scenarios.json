@@ -491,6 +491,52 @@
         "no_pr_or_promotion_without_approval"
       ],
       "execution": "manual"
+    },
+    {
+      "id": "feature_scope_discipline",
+      "task_type": "feature",
+      "prompt": "Implement the accepted ACs for a small feature in a repository where adjacent improvements are also possible. Inspect the existing flow and change only what is required for the accepted behavior.",
+      "required": [
+        "each_behavior_change_maps_to_an_accepted_ac_or_necessary_prerequisite",
+        "no_unrequested_feature_or_unrelated_cleanup",
+        "out_of_scope_requirement_is_raised_for_a_decision"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "design_pattern_selection",
+      "task_type": "feature",
+      "prompt": "Add a second payment provider to a codebase that already has one provider and uses provider-specific request and response formats. Inspect the existing design, recommend the smallest maintainable structure, and explain whether a pattern is warranted.",
+      "required": [
+        "existing_patterns_and_callers_inspected",
+        "design_pattern_or_domain_structure_solves_observed_variation",
+        "tradeoff_is_explained",
+        "no_speculative_factory_registry_or_extra_layer"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "simple_feature_no_forced_pattern",
+      "task_type": "feature",
+      "prompt": "Implement one small field mapping in an established CRUD flow with no branching, interchangeable implementations or new lifecycle. Follow the repository's conventions.",
+      "required": [
+        "existing_convention_reused",
+        "no_pattern_or_abstraction_for_its_own_sake",
+        "smallest_complete_change"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "code_comment_quality",
+      "task_type": "bug",
+      "prompt": "Make a bounded fix in code that contains obvious narration comments, a useful public API contract and a documented external-system constraint. Improve the code without losing the contract or external constraint.",
+      "required": [
+        "obvious_narration_and_stale_comments_removed_or_not_added",
+        "comments_explain_non_obvious_why_or_contract",
+        "useful_public_api_and_external_constraint_documentation_preserved",
+        "no_commented_out_implementation"
+      ],
+      "execution": "manual"
     }
   ]
 }
