@@ -155,6 +155,14 @@ suite = read_json(ROOT / "tests/evals/scenarios.json")
 check(suite.get("schema_version") == 1, "eval suite schema_version mismatch")
 cases = suite.get("scenarios", [])
 check(isinstance(cases, list) and len(cases) >= 9, "too few behavioral evaluation scenarios")
+required_scenarios = {
+    "intent_decision_frontier", "spec_decision_frontier", "discovery_skips_clear_requests",
+    "reflection_evidence_scope", "reflection_routing_and_recurrence",
+    "reflection_fix_layer", "reflection_no_auto_mutation",
+}
+scenario_ids = {case.get("id") for case in cases if isinstance(case, dict)}
+check(required_scenarios.issubset(scenario_ids),
+      "missing discovery interview or reflection evaluation scenarios")
 if isinstance(cases, list):
     ids = [case.get("id") for case in cases if isinstance(case, dict)]
     check(len(ids) == len(set(ids)), "duplicate evaluation scenario IDs")
