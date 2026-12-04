@@ -1,6 +1,6 @@
 {
-  "schema_version": 2,
-  "description": "Role-to-model policy. Hosts resolve host_default effort and provide evidence for the effective runtime selection.",
+  "schema_version": 3,
+  "description": "Central model policy for SDLC roles and bounded workers. Host adapters define model IDs and evidence requirements.",
   "defaults": {
     "model": "inherit_parent",
     "effort_policy": "host_default",
@@ -11,6 +11,10 @@
     "claude-opus-5-5": {
       "provider": "anthropic",
       "canonical_id": "claude-opus-5-5"
+    },
+    "claude-sonnet-5-5": {
+      "provider": "anthropic",
+      "canonical_id": "claude-sonnet-5-5"
     }
   },
   "roles": {
@@ -33,30 +37,148 @@
       "agent": "sdlc-opus-stage"
     }
   },
+  "worker_profiles": {
+    "explorer": {
+      "purpose": "Read-only code and caller discovery",
+      "model": "claude-sonnet-5-5",
+      "effort_policy": "host_default",
+      "dispatch": "native_subagent",
+      "fallback": "inherit_parent"
+    },
+    "researcher": {
+      "purpose": "Read-only source and alternative research",
+      "model": "claude-sonnet-5-5",
+      "effort_policy": "host_default",
+      "dispatch": "native_subagent",
+      "fallback": "inherit_parent"
+    },
+    "implementer": {
+      "purpose": "Approved, file-bounded implementation slice",
+      "model": "claude-sonnet-5-5",
+      "effort_policy": "host_default",
+      "dispatch": "native_subagent",
+      "fallback": "inherit_parent"
+    },
+    "verifier": {
+      "purpose": "Narrow, bounded test or evidence check; never the mandatory independent Reviewer",
+      "model": "claude-sonnet-5-5",
+      "effort_policy": "host_default",
+      "dispatch": "native_subagent",
+      "fallback": "inherit_parent"
+    }
+  },
   "host_adapters": {
     "claude": {
       "model_id": "claude-opus-5-5",
       "selection": "agent_model",
       "effort": "omit",
-      "verification": "host_trace_required"
+      "verification": "host_trace_required",
+      "worker_profiles": {
+        "explorer": {
+          "model_id": "claude-sonnet-5-5",
+          "selection": "subagent_model",
+          "verification": "host_trace_required"
+        },
+        "researcher": {
+          "model_id": "claude-sonnet-5-5",
+          "selection": "subagent_model",
+          "verification": "host_trace_required"
+        },
+        "implementer": {
+          "model_id": "claude-sonnet-5-5",
+          "selection": "subagent_model",
+          "verification": "host_trace_required"
+        },
+        "verifier": {
+          "model_id": "claude-sonnet-5-5",
+          "selection": "subagent_model",
+          "verification": "host_trace_required"
+        }
+      }
     },
     "cursor": {
       "model_id": "discover",
       "selection": "native_subagent_model",
       "effort": "omit",
-      "verification": "live_smoke_required"
+      "verification": "live_smoke_required",
+      "worker_profiles": {
+        "explorer": {
+          "model_id": "discover",
+          "selection": "native_subagent_model",
+          "verification": "live_smoke_required"
+        },
+        "researcher": {
+          "model_id": "discover",
+          "selection": "native_subagent_model",
+          "verification": "live_smoke_required"
+        },
+        "implementer": {
+          "model_id": "discover",
+          "selection": "native_subagent_model",
+          "verification": "live_smoke_required"
+        },
+        "verifier": {
+          "model_id": "discover",
+          "selection": "native_subagent_model",
+          "verification": "live_smoke_required"
+        }
+      }
     },
     "copilot": {
       "model_id": "claude-opus-5.5",
       "selection": "custom_agent_model",
       "effort": "omit",
-      "verification": "host_trace_required"
+      "verification": "host_trace_required",
+      "worker_profiles": {
+        "explorer": {
+          "model_id": "claude-sonnet-5.5",
+          "selection": "custom_agent_model",
+          "verification": "host_trace_required"
+        },
+        "researcher": {
+          "model_id": "claude-sonnet-5.5",
+          "selection": "custom_agent_model",
+          "verification": "host_trace_required"
+        },
+        "implementer": {
+          "model_id": "claude-sonnet-5.5",
+          "selection": "custom_agent_model",
+          "verification": "host_trace_required"
+        },
+        "verifier": {
+          "model_id": "claude-sonnet-5.5",
+          "selection": "custom_agent_model",
+          "verification": "host_trace_required"
+        }
+      }
     },
     "codex": {
       "model_id": null,
       "selection": "unsupported",
       "effort": "omit",
-      "verification": "fallback_only"
+      "verification": "fallback_only",
+      "worker_profiles": {
+        "explorer": {
+          "model_id": null,
+          "selection": "unsupported",
+          "verification": "fallback_only"
+        },
+        "researcher": {
+          "model_id": null,
+          "selection": "unsupported",
+          "verification": "fallback_only"
+        },
+        "implementer": {
+          "model_id": null,
+          "selection": "unsupported",
+          "verification": "fallback_only"
+        },
+        "verifier": {
+          "model_id": null,
+          "selection": "unsupported",
+          "verification": "fallback_only"
+        }
+      }
     }
   }
 }

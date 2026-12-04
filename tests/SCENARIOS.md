@@ -22,9 +22,9 @@ For a workspace with an existing codebase, run `sdlc-setup map` and verify:
 
 ## Automated smoke suite
 
-host_cases.json contains fixture-based tests for the complete Extended Feature sequence (including Spec revision changes, Developer verification, independent Reviewer and resume), security escalation, Extended Spike with optional experiment stages marked not_applicable, Standard research-only, Quick small Feature and an unrelated query.
+host_cases.json contains fixture-based tests for the complete Extended Feature sequence (including Spec revision changes, Developer verification, independent Reviewer and resume), security escalation, Extended Spike with optional experiment stages marked not_applicable, Standard research-only, Quick small Feature, a single-file task that must not spawn a worker, and an unrelated query.
 
-The runner starts fresh host sessions over an isolated fixture repository, captures JSONL traces, diffs, snapshots and stage artifacts, checks state/artifact ordering, and performs independent fixture behavior probes. It does not infer approval or verification from the model's claims alone.
+The runner starts fresh host sessions over an isolated fixture repository, captures JSONL traces, diffs, snapshots and stage artifacts, checks state/artifact ordering, performs independent fixture behavior probes, and normalizes host-reported token/cost and dispatch evidence where available. It does not infer approval, model selection or verification from the model's claims alone.
 
 Run offline grader tests:
 
@@ -83,3 +83,10 @@ The scorer validates required keys and evidence pointers. A human must still ins
 ## Minimum smoke matrix
 
 For each CLI host, run one Quick Feature, one Standard Feature, one Extended Feature through all five stages, one reproduced Bug, one research-only Spike and one multi-repository read-only-boundary task. For VS Code Copilot, also run discovery and a representative workflow manually because the GUI harness is not driven by this CLI runner. Add independent-AC parallel and dependent-AC serial tasks, high-risk escalation, unavailable Reviewer, stale snapshot, missing business rule, resume after source changes and Spike POC permission. Compare old/new plugin using the same prompts and host settings. Never use production systems for evals.
+
+
+## Delegation and cost baseline
+
+The host smoke suite includes `small_task_no_unnecessary_delegation`. On hosts that expose worker-dispatch events, this case fails if a one-file factual question spawns a worker. The trace also records assistant turns and observable worker starts for paired comparisons.
+
+Use `docs/EVALUATION.md` for baseline/candidate commands, dated pricing configuration, blind human quality review and success gates. Do not claim cost savings from token counts alone; include quality, safety and independent-review compliance.
