@@ -56,7 +56,7 @@ Return concise findings with source paths, symbols, test commands and unresolved
 - **Developer:** owns actual dispatch and validates approved scope, write ownership, dependencies and isolation before parallel writes. It owns integration and complete verification.
 - **Reviewer:** mandatory fresh, read-only independent context after authorized Feature/Bug code changes. It must not delegate.
 
-## Safe parallelism
+## When parallel work is safe
 
 Architect owns the logical delivery graph. Developer validates operational independence immediately before dispatch.
 
@@ -65,6 +65,10 @@ Architect owns the logical delivery graph. Developer validates operational indep
 - Run serially for shared files, migrations, schema/API contracts still being decided, common fixtures/configuration, generated outputs or Git/index contention.
 - Stop affected dispatch when a missing dependency or conflict appears. Route a material plan change through Coordinator and Architect; Extended requires approval of the revised plan.
 - Integrate deliberately, run cross-slice/regression checks, capture the final snapshot and then request independent review.
+
+## Independent Reviewer requirement
+
+After any authorized Feature/Bug source-code change, a genuinely fresh Reviewer must independently inspect the exact integrated snapshot. Reviewer is read-only and must not delegate. A worker verifier, Developer check or self-review never replaces this gate.
 
 ## Evidence and safety
 
