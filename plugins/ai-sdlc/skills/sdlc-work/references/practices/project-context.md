@@ -49,15 +49,15 @@ The manifest records schema version, generator/plugin version, generation time, 
   "schema_version": 1,
   "generated_by": { "plugin": "ai-sdlc", "version": "<version>" },
   "generated_at": "<ISO-8601>",
-  "freshness": "verified | not_verified",
+  "freshness": "verified",
   "roots": [
     {
       "alias": "<root>",
       "path": "<workspace-relative path>",
-      "source_revision": "<git revision or null>",
+      "source_revision": "abc123...",
       "dirty_source_paths": [],
       "source_files": [
-        { "path": "<repository-relative path>", "blob_sha": "<sha or null>", "status": "clean | dirty | unavailable" }
+        { "path": "<repository-relative path>", "blob_sha": "def456...", "status": "clean" }
       ]
     }
   ],
@@ -65,6 +65,6 @@ The manifest records schema version, generator/plugin version, generation time, 
 }
 ```
 
-Keep source-file lists scoped to the evidence used, not every repository file. If the host cannot capture a reliable source identity, record freshness as NOT VERIFIED. Do not claim the map is current based only on its existence.
+Use `freshness` values `verified` or `not_verified`; source-file status values are `clean`, `dirty` or `unavailable`. Keep source-file lists scoped to the evidence used, not every repository file. If the host cannot capture a reliable source identity, record freshness as NOT VERIFIED. Do not claim the map is current based only on its existence.
 
 Do not generate AGENTS.md, CLAUDE.md, host rules, hooks, MCP configuration, code, tests or dependencies as part of this bundle. Do not overwrite manually maintained files.
