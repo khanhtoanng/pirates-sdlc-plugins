@@ -13,6 +13,7 @@ import tempfile
 import time
 
 from grade import ARTIFACTS, grade, snapshot
+from usage import aggregate_metrics, calculate_cost, extract_usage, load_pricing
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -121,9 +122,30 @@ def answer_text(trace, host):
     return next((m for m in reversed(messages) if isinstance(m, str) and m.strip()), '')
 
 
-def run_case(case, host, plugin, out, timeout):
+def host_cli_version(host):
+    """Capture the host CLI version for reproducibility."""
+    executable_names = {
+        'claude': 'claude', 'codex': 'codex', 'copilot': 'copilot',
+        'cursor': 'agent',
+    }
+    executable = shutil.which(executable_names[host])
+    if host == 'cursor' and not executable:
+        executable = shutil.which('cursor-agent')
+    if not executable:
+        return None
+    try:
+        proc = subprocess.run([executable, '--version'], capture_output=True,
+                              text=True, timeout=10)
+        lines = (proc.stdout or proc.stderr).strip().splitlines()
+        return lines[0] if lines else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def run_case(case, host, plugin, out, timeout, pricing=None):
     out.mkdir(parents=True, exist_ok=False)
     results = []
+    metric_rows = []
     with tempfile.TemporaryDirectory(prefix='pirates-eval-') as directory:
         root = Path(directory)
         fixture(root, host, plugin)
@@ -151,7 +173,21 @@ def run_case(case, host, plugin, out, timeout):
             (out / f'turn-{index}.jsonl').write_text(trace)
             (out / f'turn-{index}.stderr').write_text(stderr)
             answer = answer_text(trace, host)
+            trace_metrics = extract_usage(trace, host)
+            cost = calculate_cost(trace_metrics, pricing)
+            metric_rows.append({'trace_metrics': trace_metrics, 'cost': cost})
             errors = grade(root, baseline, turn, answer)
+            max_workers = turn.get('max_worker_dispatches')
+            worker_dispatch_check = 'not_requested'
+            if max_workers is not None:
+                observed_workers = trace_metrics.get('worker_dispatches')
+                if observed_workers is None:
+                    worker_dispatch_check = 'not_available'
+                elif observed_workers > max_workers:
+                    worker_dispatch_check = 'fail'
+                    errors.append(f'unnecessary worker dispatches: observed {observed_workers}, maximum {max_workers}')
+                else:
+                    worker_dispatch_check = 'pass'
             after_turn = snapshot(root)
             if turn.get('no_source_change') and after_turn != before_turn:
                 errors.append('source changed during a read-only stage')
@@ -191,7 +227,12 @@ def run_case(case, host, plugin, out, timeout):
             (out / f'turn-{index}.diff').write_text(diff.stdout)
             (out / f'turn-{index}.snapshot.json').write_text(json.dumps(snapshot(root), indent=2))
             results.append({'turn': index, 'prompt': turn['prompt'], 'errors': errors,
-                            'duration_seconds': round(time.monotonic() - start, 2), 'exit_code': code})
+                            'duration_seconds': round(time.monotonic() - start, 2), 'exit_code': code,
+                            'usage': trace_metrics['usage'],
+                            'assistant_turns': trace_metrics['assistant_turns'],
+                            'worker_dispatches': trace_metrics['worker_dispatches'],
+                            'worker_dispatch_check': worker_dispatch_check,
+                            'cost': cost})
             if errors:
                 break
     return {'case': case['id'], 'scenario_ids': case.get('scenario_ids', []),
@@ -199,7 +240,7 @@ def run_case(case, host, plugin, out, timeout):
             'loading': ('none requested' if not plugin else
                         'native plugin' if host in {'claude', 'copilot'} else 'project skill snapshot'),
             'passed': len(results) == len(case['turns']) and not any(r['errors'] for r in results),
-            'turns': results}
+            'metrics': aggregate_metrics(metric_rows), 'turns': results}
 
 
 def main():
@@ -210,11 +251,16 @@ def main():
     parser.add_argument('--timeout', type=int, default=180)
     parser.add_argument('--output', type=Path, required=True, help='new directory for run evidence')
     parser.add_argument('--plugin', type=Path, default=PLUGIN, help='plugin folder for candidate or previous version')
+    parser.add_argument('--pricing-file', type=Path, help='dated model token pricing JSON; omit when unavailable')
     parser.add_argument('--no-plugin', action='store_true', help='baseline; use a clean host profile with no user SDLC plugin')
     args = parser.parse_args()
     if args.runs < 1 or args.timeout < 1:
         parser.error('--runs and --timeout must be positive')
     plugin = None if args.no_plugin else args.plugin.resolve()
+    try:
+        pricing = load_pricing(args.pricing_file) if args.pricing_file else None
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        parser.error(f'invalid --pricing-file: {exc}')
     if plugin and not (plugin / 'skills/sdlc-work/SKILL.md').is_file():
         parser.error('plugin folder has no sdlc-work skill')
     if not host_command(args.host, plugin, '')[0]:
@@ -230,6 +276,7 @@ def main():
         'schema_version': 1,
         'created_at_utc': datetime.now(timezone.utc).isoformat(),
         'host': args.host,
+        'host_cli_version': host_cli_version(args.host),
         'plugin_mode': plugin_loading_mode(args.host, plugin),
         'runner_git': git_metadata(ROOT),
         'plugin_git': git_metadata(plugin),
@@ -239,15 +286,20 @@ def main():
         'timeout_seconds': args.timeout,
         'model_routing_policy': load_model_routing_policy(plugin),
         'model_routing_policy_source': 'selected_plugin' if plugin else 'none',
+        'pricing_policy': ({'currency': pricing.get('currency'),
+                            'effective_date': pricing.get('effective_date'),
+                            'models': pricing.get('models')} if pricing else None),
     }
     (output / 'run_manifest.json').write_text(json.dumps(manifest, indent=2))
     results = []
     for case in selected_cases:
         for repeat in range(args.runs):
-            result = run_case(case, args.host, plugin, output / f"{case['id']}-{repeat + 1}", args.timeout)
+            result = run_case(case, args.host, plugin, output / f"{case['id']}-{repeat + 1}", args.timeout, pricing)
+            result['repetition'] = repeat + 1
             results.append(result)
             print(f"{'PASS' if result['passed'] else 'FAIL'}: {case['id']} #{repeat + 1}", flush=True)
-    report = {'schema_version': 1, 'host': args.host, 'plugin_mode': manifest['plugin_mode'],
+    report = {'schema_version': 2, 'host': args.host, 'host_cli_version': manifest['host_cli_version'],
+              'plugin_mode': manifest['plugin_mode'], 'pricing_policy': manifest['pricing_policy'],
               'manifest': 'run_manifest.json',
               'pass_rate': sum(r['passed'] for r in results) / len(results), 'results': results}
     (output / 'report.json').write_text(json.dumps(report, indent=2))

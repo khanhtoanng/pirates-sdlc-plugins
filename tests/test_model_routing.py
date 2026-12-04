@@ -18,7 +18,7 @@ class ModelRoutingTests(unittest.TestCase):
         cls.config = json.loads(CONFIG.read_text(encoding="utf-8"))
 
     def test_policy_schema_and_stage_assignments(self):
-        self.assertEqual(self.config["schema_version"], 2)
+        self.assertEqual(self.config["schema_version"], 3)
         self.assertEqual(self.config["defaults"]["model"], "inherit_parent")
         self.assertEqual(self.config["defaults"]["effort_policy"], "host_default")
         for role in ("intent", "spec", "architect"):
@@ -29,6 +29,29 @@ class ModelRoutingTests(unittest.TestCase):
                 self.assertEqual(policy["dispatch"], "native_agent")
                 self.assertEqual(policy["agent"], "sdlc-opus-stage")
                 self.assertIn(policy["model"], self.config["models"])
+
+
+    def test_worker_profiles_are_defined_and_host_mapped(self):
+        profiles = self.config.get("worker_profiles", {})
+        expected = {"explorer", "researcher", "implementer", "verifier"}
+        self.assertEqual(set(profiles), expected)
+        for name, profile in profiles.items():
+            with self.subTest(profile=name):
+                self.assertEqual(profile["model"], "claude-sonnet-5-5")
+                self.assertEqual(profile["dispatch"], "native_subagent")
+                self.assertEqual(profile["fallback"], "inherit_parent")
+                self.assertEqual(profile["effort_policy"], "host_default")
+        for host, adapter in self.config["host_adapters"].items():
+            with self.subTest(host=host):
+                self.assertEqual(set(adapter["worker_profiles"]), expected)
+                for name, mapping in adapter["worker_profiles"].items():
+                    self.assertIn(mapping["verification"], {
+                        "host_trace_required", "live_smoke_required", "fallback_only"
+                    })
+                if host == "codex":
+                    self.assertEqual(adapter["worker_profiles"]["explorer"]["selection"], "unsupported")
+                if host == "cursor":
+                    self.assertEqual(adapter["worker_profiles"]["explorer"]["selection"], "native_subagent_model")
 
     def test_unconfigured_roles_use_parent_model_fallback(self):
         defaults = self.config["defaults"]

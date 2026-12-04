@@ -34,7 +34,7 @@ Workflow files define role applicability, order and Extended artifact names. Arc
 
 ## Model routing
 
-The Coordinator resolves role-to-model assignments from `plugins/ai-sdlc/config/model-routing.json`; this architecture document does not duplicate model assignments. The Coordinator records actual selection only from host-generated evidence; see [Model routing](MODEL_ROUTING.md). Model choice does not change role ownership or approval gates.
+The Coordinator resolves stage-role routing and bounded worker profiles from `plugins/ai-sdlc/config/model-routing.json`; worker profiles do not create new SDLC stages. Actual selection is recorded only from host-generated evidence; see [Model routing](MODEL_ROUTING.md). Model choice does not change role ownership or approval gates.
 
 ## Shared practice ownership
 

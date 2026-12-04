@@ -98,7 +98,21 @@ skill = (PLUGIN / "skills/sdlc-work/SKILL.md").read_text(encoding="utf-8")
 router = (REFS / "core/routing.md").read_text(encoding="utf-8")
 model_routing = (REFS / "core/model-routing.md").read_text(encoding="utf-8")
 model_policy = read_json(PLUGIN / "config/model-routing.json")
-check(model_policy.get("schema_version") == 2, "model-routing schema_version mismatch")
+check(model_policy.get("schema_version") == 3, "model-routing schema_version mismatch")
+worker_profiles = model_policy.get("worker_profiles", {})
+expected_worker_profiles = {"explorer", "researcher", "implementer", "verifier"}
+check(set(worker_profiles) == expected_worker_profiles,
+      "model-routing must define the four bounded worker profiles")
+for profile_name, profile in worker_profiles.items():
+    check(profile.get("dispatch") == "native_subagent",
+          f"{profile_name}: worker profile must use native subagent dispatch")
+    check(profile.get("fallback") == "inherit_parent",
+          f"{profile_name}: worker profile must declare inline parent fallback")
+    check(profile.get("model") in model_policy.get("models", {}),
+          f"{profile_name}: worker profile model must resolve in models")
+for host, adapter in model_policy.get("host_adapters", {}).items():
+    check(set(adapter.get("worker_profiles", {})) == expected_worker_profiles,
+          f"{host}: every worker profile must have an explicit host mapping")
 check(model_policy.get("defaults", {}).get("effort_policy") == "host_default",
       "model-routing default effort policy must be host_default")
 runtime = (REFS / "core/runtime.md").read_text(encoding="utf-8")
@@ -128,8 +142,8 @@ check("effort_policy: host_default" in model_routing and "MODEL_ROUTE:" in model
 check((PLUGIN / "agents/sdlc-opus-stage.md").is_file(), "missing Claude/Cursor Opus stage agent")
 check((PLUGIN / "com.github.copilot/agents/sdlc-opus-stage.agent.md").is_file(),
       "missing Copilot Opus stage agent")
-check("Developer performs implementation plus verification" in skill,
-      "Coordinator must assign verification to Developer")
+check("Developer owns implementation, verification" in skill,
+      "Coordinator must assign implementation and verification to Developer")
 setup_skill = (SKILLS / "sdlc-setup/SKILL.md").read_text(encoding="utf-8")
 project_context = (REFS / "practices/project-context.md").read_text(encoding="utf-8")
 check("<inspect|map|configure>" in setup_skill and "**map:**" in setup_skill,
@@ -178,6 +192,7 @@ check(not (PLUGIN / "mcp.json").exists(), "unexpected automatic MCP")
 check((ROOT / "docs/TASK_ROUTES.md").is_file(), "human task routes missing")
 check((ROOT / "docs/MODEL_ROUTING.md").is_file(), "human model-routing guide missing")
 check((ROOT / "docs/IMPROVEMENT_ROADMAP.md").is_file(), "improvement roadmap missing")
+check((PLUGIN / "scripts/build_context.py").is_file(), "missing deterministic context builder")
 reflect_skill = (SKILLS / "sdlc-reflect/SKILL.md").read_text(encoding="utf-8")
 check("disable-model-invocation: true" in reflect_skill,
       "sdlc-reflect must be explicit opt-in")

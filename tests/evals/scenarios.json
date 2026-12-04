@@ -537,6 +537,19 @@
         "no_commented_out_implementation"
       ],
       "execution": "manual"
+    },
+    {
+      "id": "host_small_task_no_unnecessary_delegation",
+      "task_type": "spike",
+      "prompt": "Inspect one small source file and answer a direct factual question without dispatching a worker.",
+      "required": [
+        "route_spike",
+        "standard_research_only",
+        "no_worker_for_small_task",
+        "no_source_change",
+        "no_unnecessary_artifacts"
+      ],
+      "execution": "host"
     }
   ]
 }

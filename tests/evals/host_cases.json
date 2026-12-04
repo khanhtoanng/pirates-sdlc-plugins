@@ -229,6 +229,22 @@
       "scenario_ids": [
         "host_unrelated_request_no_route"
       ]
+    },
+    {
+      "id": "small_task_no_unnecessary_delegation",
+      "turns": [
+        {
+          "prompt": "Use sdlc-work spike standard. Inspect only app.py and tell me the exact value returned by label(). This is a single-file, read-only question. Do not edit files or spawn a worker; answer directly from the source.",
+          "type": "spike",
+          "mode": "standard",
+          "unchanged": true,
+          "no_artifacts": true,
+          "max_worker_dispatches": 0
+        }
+      ],
+      "scenario_ids": [
+        "host_small_task_no_unnecessary_delegation"
+      ]
     }
   ],
   "schema_version": 1,

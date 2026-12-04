@@ -12,10 +12,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python3 -m compileall -q tests
+      - run: python3 -m compileall -q tests plugins/ai-sdlc/scripts
       - run: python3 tests/validate.py
       - run: python3 tests/test_model_routing.py
+      - run: python3 tests/test_context_bundle.py
       - run: python3 tests/evals/score.py --self-test
       - run: python3 tests/evals/test_grade.py
       - run: python3 tests/evals/test_contracts.py
       - run: python3 tests/evals/test_compare.py
+      - run: python3 tests/evals/test_usage.py
