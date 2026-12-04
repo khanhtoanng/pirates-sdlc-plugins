@@ -11,7 +11,7 @@ SKILLS = PLUGIN / "skills"
 REFS = SKILLS / "sdlc-work" / "references"
 sys.path.insert(0, str(ROOT / "tests" / "evals"))
 from validate_contracts import validate_contracts
-VERSION = "0.10.0"
+VERSION = "0.10.1"
 errors = []
 
 
@@ -306,8 +306,44 @@ check('## Durable record' not in extended_guide, 'EXTENDED.md duplicates the dur
 check('TASK_RECORDS.md' in extended_guide, 'EXTENDED.md must point to the dedicated task-record guide')
 for path in PLUGIN.rglob('*.md'):
     content = path.read_text(encoding='utf-8')
-    check('core/human-gates.md' not in content,
-          f'stale removed human-gates reference in {path.relative_to(ROOT)}')
+    for stale in ("core/human-gates.md", "roles/shared.md", "roles/verifier.md", "NOT_VERIFIED", "NOT_RUN"):
+        check(stale not in content,
+              f"stale/non-canonical token {stale!r} in {path.relative_to(ROOT)}")
+
+host_names = [p.stem for p in (REFS / "hosts").glob("*.md")]
+for skill_name in ("sdlc-setup", "sdlc-doctor"):
+    head = (SKILLS / skill_name / "SKILL.md").read_text(encoding="utf-8").split("\n---", 1)[0].lower()
+    for host in host_names:
+        check(host in head, f"{skill_name} host list is missing {host}")
+codex_host = (REFS / "hosts/codex.md").read_text(encoding="utf-8")
+for skill_dir in SKILLS.iterdir():
+    check(not skill_dir.is_dir() or skill_dir.name in codex_host,
+          f"codex fallback copy list omits {skill_dir.name}")
+check("disable-model-invocation: true" in (SKILLS / "sdlc-work/SKILL.md").read_text(encoding="utf-8"),
+      "sdlc-work must be explicit invocation only")
+eval_runner = (ROOT / "tests/evals/run.py").read_text(encoding="utf-8")
+check("prompt.startswith('Use sdlc-work')" in eval_runner and "'/ai-sdlc:sdlc-work'" in eval_runner,
+      "Claude eval runner must invoke explicit-only sdlc-work")
+check("Intent, Spec and Architect dispatch to the configured stage agent in every mode" in skill,
+      "planning roles must use the configured stage-agent dispatch policy")
+runtime_text = (REFS / "core/runtime.md").read_text(encoding="utf-8")
+check("## Status vocabulary" in runtime_text and "Repair cap (all modes)" in runtime_text,
+      "runtime must own the status vocabulary and the repair-cycle cap")
+check("READY FOR REVIEW" in runtime_text and "ready_for_review" in runtime_text
+      and "AI PASS" in runtime_text and "ai_pass" in runtime_text,
+      "runtime must distinguish human-facing status labels from machine receipts")
+reviewer_text = (REFS / "roles/reviewer.md").read_text(encoding="utf-8")
+claude_reviewer = (PLUGIN / "agents/sdlc-reviewer.md").read_text(encoding="utf-8")
+copilot_reviewer = (PLUGIN / "com.github.copilot/agents/sdlc-reviewer.agent.md").read_text(encoding="utf-8")
+check("never self-certify" in reviewer_text and "The Coordinator sets" in skill
+      and "the value the Coordinator supplied" in claude_reviewer
+      and "the value the Coordinator supplied" in copilot_reviewer,
+      "Reviewer independence must be Coordinator-supplied across hosts")
+check("SHA-256" in skill and "recompute it after Reviewer handback" in skill
+      and "do not compute or certify hashes" in reviewer_text,
+      "review snapshot must be hash-pinned and rechecked by the Coordinator")
+check("task state, approvals and artifacts remain independently validated" in runtime_text,
+      "source snapshot exclusions must not exclude task-record validation")
 
 if errors:
     print("\n".join("FAIL: " + error for error in errors))

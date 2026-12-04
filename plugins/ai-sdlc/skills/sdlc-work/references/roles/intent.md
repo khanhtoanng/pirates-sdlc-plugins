@@ -11,6 +11,7 @@ Define the Feature's WHY, WHO, expected outcome, scope and non-goals. Intent doe
 ## Entry conditions
 
 - The task is a Feature.
+- A prior Spike decision brief (`PROCEED`), if any, is consumed as evidence rather than re-derived.
 - Existing requests, decisions and project context have been inspected.
 - The problem, user, outcome or scope needs definition, or Extended requires the stage.
 

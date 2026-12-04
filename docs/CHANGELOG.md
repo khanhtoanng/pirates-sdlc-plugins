@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.1
+
+- Reviewer independence is Coordinator-supplied from host dispatch evidence; review input is a SHA-256-pinned diff and relevant untracked content.
+- Align Quick Reviewer payload, planning-role dispatch, dependency-safe interview rounds and explicit `sdlc-work` invocation.
+- Use evidence-based security-bug mode selection while keeping independent review mandatory; apply a three-cycle repair cap in all modes.
+- Clarify task-record snapshot exclusions, pre-existing test failures, Spike decision-brief reuse and canonical status vocabulary.
+- Align Copilot host discovery, Codex fallback skill copies and removed-reference checks; extend static validation for these contracts.
+
 ## Unreleased
 
 - Added approval-first `sdlc-setup map` generation for a compact, source-tracked project context bundle; Architect, Developer and Reviewer consume it with live-source verification.
