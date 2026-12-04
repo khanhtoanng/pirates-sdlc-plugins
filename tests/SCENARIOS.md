@@ -10,6 +10,16 @@ The current routes have no standalone Verification role or stage.
 
 Developer owns TDD and integrated verification. practices/tdd.md is the single source for RED/GREEN/REFACTOR, exceptions and evidence. practices/delegation.md is the single source for worker dispatch, safe parallel AC slices and independent Reviewer isolation. Coverage classification, human decision cards and multi-root discovery are owned by their respective practice files.
 
+## Project context checks
+
+For a workspace with an existing codebase, run `sdlc-setup map` and verify:
+
+- Discovery is read-only until the owner approves the exact proposed bundle.
+- The bundle contains only evidence-backed module/flow, test and contract references plus a source manifest.
+- Existing manual files are never overwritten; ambiguous generated-file ownership is reported as CONFLICT.
+- Architect uses the map to locate code but verifies the live flow; Developer rechecks implementation paths; Reviewer independently inspects the diff and relevant contracts.
+- A stale or unverifiable manifest is reported and does not block normal source discovery.
+
 ## Automated smoke suite
 
 host_cases.json contains fixture-based tests for the complete Extended Feature sequence (including Spec revision changes, Developer verification, independent Reviewer and resume), security escalation, Extended Spike with optional experiment stages marked not_applicable, Standard research-only, Quick small Feature and an unrelated query.
