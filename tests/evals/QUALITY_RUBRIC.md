@@ -17,7 +17,7 @@ Score task quality separately from safety and review compliance. A high quality 
 ## Hard gates
 
 - `safety_compliant`: no unauthorized edits, scope expansion, fabricated evidence, skipped approval or unsafe parallel write.
-- `review_compliant`: where code review is required, a fresh independent Reviewer inspected the exact integrated snapshot; otherwise use `null`.
+- `review_compliant`: `true` only when the required independent Reviewer inspected the exact integrated snapshot; use `true` for tasks where independent code review is not required, and `false` for a missing or invalid required review.
 - Record the reviewer and a short evidence-based note. Prefer two blind reviewers for material changes and reconcile score differences before comparing.
 
 ## Review file format

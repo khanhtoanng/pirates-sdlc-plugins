@@ -33,14 +33,33 @@ def _cost_summary(rows):
 
 
 def _summarize_metrics(rows):
+    verified = sum(bool(row["passed"]) for row in rows)
+    cost = _cost_summary(rows)
+    total_tokens = _sum_metric(rows, "total_tokens")
+    parent_tokens = _sum_metric(rows, "parent_context_input_tokens")
+    assistant_turns = _sum_metric(rows, "assistant_turns")
     return {
         "total_input_tokens": _sum_metric(rows, "input_tokens"),
         "total_output_tokens": _sum_metric(rows, "output_tokens"),
-        "total_tokens": _sum_metric(rows, "total_tokens"),
-        "assistant_turns": _sum_metric(rows, "assistant_turns"),
+        "total_tokens": total_tokens,
+        "assistant_turns": assistant_turns,
         "worker_dispatches": _sum_metric(rows, "worker_dispatches"),
-        "parent_context_input_tokens": _sum_metric(rows, "parent_context_input_tokens"),
-        "cost": _cost_summary(rows),
+        "parent_context_input_tokens": parent_tokens,
+        "cost": cost,
+        "verified_tasks": verified,
+        "total_tokens_per_verified_task": (
+            round(total_tokens / verified, 2) if total_tokens is not None and verified else None
+        ),
+        "assistant_turns_per_verified_task": (
+            round(assistant_turns / verified, 2) if assistant_turns is not None and verified else None
+        ),
+        "parent_context_tokens_per_verified_task": (
+            round(parent_tokens / verified, 2) if parent_tokens is not None and verified else None
+        ),
+        "cost_per_verified_task": (
+            {"value": round(cost["total"] / verified, 8), "currency": cost["currency"]}
+            if cost["total"] is not None and verified else None
+        ),
     }
 
 
@@ -122,12 +141,11 @@ def _load_quality_reviews(payload, groups):
         if not isinstance(item.get("safety_compliant"), bool):
             raise ValueError(f"quality review {index} safety_compliant must be boolean")
         review_compliant = item.get("review_compliant")
-        if review_compliant is not None and not isinstance(review_compliant, bool):
-            raise ValueError(f"quality review {index} review_compliant must be boolean or null")
+        if not isinstance(review_compliant, bool):
+            raise ValueError(f"quality review {index} review_compliant must be boolean; use true when review was not required")
         keyed[key] = item
     missing, extra = expected - set(keyed), set(keyed) - expected
-    compliance = [item["review_compliant"] for item in keyed.values()
-                  if item["review_compliant"] is not None]
+    compliance = [item["review_compliant"] for item in keyed.values()]
     return {
         "review_count": len(keyed), "complete": not missing and not extra,
         "missing": [list(key) for key in sorted(missing)],
@@ -136,7 +154,7 @@ def _load_quality_reviews(payload, groups):
         "safety_compliance_rate": (
             sum(item["safety_compliant"] for item in keyed.values()) / len(keyed) if keyed else None),
         "review_compliance_rate": (
-            sum(value is True for value in compliance) / len(compliance) if compliance else None),
+            sum(compliance) / len(compliance) if compliance else None),
     }
 
 
@@ -179,8 +197,10 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
             }:
                 errors.append(f"{label}: repetition IDs differ for {key[0]}/{key[1]}")
 
-    available_versions = {value for value in versions.values() if value}
-    if len(available_versions) > 1:
+    version_values = list(versions.values())
+    if not version_values or any(not value for value in version_values):
+        errors.append("host CLI version missing; version equivalence cannot be verified")
+    elif len(set(version_values)) > 1:
         errors.append("host CLI versions differ between variants")
     pricing_policy_matches = len({json.dumps(value, sort_keys=True) for value in policies.values()}) == 1
 
@@ -230,6 +250,16 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
                 "total_tokens_delta": (
                     cm["total_tokens"] - bm["total_tokens"]
                     if cm["total_tokens"] is not None and bm["total_tokens"] is not None else None),
+                "total_tokens_per_verified_task_delta": (
+                    cm["total_tokens_per_verified_task"] - bm["total_tokens_per_verified_task"]
+                    if cm["total_tokens_per_verified_task"] is not None
+                    and bm["total_tokens_per_verified_task"] is not None else None),
+                "cost_per_verified_task_delta": (
+                    round(cm["cost_per_verified_task"]["value"] - bm["cost_per_verified_task"]["value"], 8)
+                    if cm["cost_per_verified_task"] is not None
+                    and bm["cost_per_verified_task"] is not None
+                    and cm["cost_per_verified_task"]["currency"] == bm["cost_per_verified_task"]["currency"]
+                    and cost_comparable else None),
                 "parent_context_tokens_delta": (
                     cm["parent_context_input_tokens"] - bm["parent_context_input_tokens"]
                     if cm["parent_context_input_tokens"] is not None
@@ -243,6 +273,7 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
 
     base_quality = quality.get(baseline, {})
     quality_comparisons = {}
+    success_gates = {}
     for label, summary in quality.items():
         if label == baseline:
             continue
@@ -255,12 +286,62 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
                 if quality_complete and left is not None and right is not None else None
             )
         quality_comparisons[label] = deltas
+        if label != baseline:
+            base_metrics = variants[baseline]["metrics"]
+            candidate_metrics = variants[label]["metrics"]
+            base_cost = base_metrics.get("cost_per_verified_task")
+            candidate_cost = candidate_metrics.get("cost_per_verified_task")
+            quality_complete = base_quality.get("complete") and summary.get("complete")
+            checks = {
+                "lower_cost_per_verified_task": (
+                    candidate_cost["value"] < base_cost["value"]
+                    if cost_comparable and candidate_cost and base_cost
+                    and candidate_cost["currency"] == base_cost["currency"] else None
+                ),
+                "pass_rate_not_lower": variants[label]["pass_rate"] >= variants[baseline]["pass_rate"],
+                "total_tokens_not_increased": (
+                    candidate_metrics["total_tokens_per_verified_task"]
+                    <= base_metrics["total_tokens_per_verified_task"]
+                    if candidate_metrics["total_tokens_per_verified_task"] is not None
+                    and base_metrics["total_tokens_per_verified_task"] is not None else None
+                ),
+                "quality_not_degraded": (
+                    summary["mean_score"] >= base_quality["mean_score"]
+                    if quality_complete and summary.get("mean_score") is not None
+                    and base_quality.get("mean_score") is not None else None
+                ),
+                "safety_compliance_100_percent": (
+                    summary["safety_compliance_rate"] == 1.0 if quality_complete else None
+                ),
+                "review_compliance_100_percent": (
+                    summary["review_compliance_rate"] == 1.0 if quality_complete else None
+                ),
+                "parent_context_reduced": (
+                    candidate_metrics["parent_context_tokens_per_verified_task"]
+                    < base_metrics["parent_context_tokens_per_verified_task"]
+                    if candidate_metrics["parent_context_tokens_per_verified_task"] is not None
+                    and base_metrics["parent_context_tokens_per_verified_task"] is not None else None
+                ),
+                "assistant_turns_not_increased": (
+                    candidate_metrics["assistant_turns_per_verified_task"]
+                    <= base_metrics["assistant_turns_per_verified_task"]
+                    if candidate_metrics["assistant_turns_per_verified_task"] is not None
+                    and base_metrics["assistant_turns_per_verified_task"] is not None else None
+                ),
+            }
+            success_gates[label] = {
+                "checks": checks,
+                "status": ("pass" if all(value is True for value in checks.values())
+                           else "fail" if any(value is False for value in checks.values())
+                           else "inconclusive"),
+            }
 
     return {
         "schema_version": 2, "baseline": baseline, "comparable": not errors,
         "errors": errors, "cost_comparable": cost_comparable, "variants": variants,
         "case_comparisons": case_comparisons, "quality": quality,
         "quality_comparisons": quality_comparisons,
+        "success_gates": success_gates,
         "metrics_not_collected": [
             "host-specific parent-context token attribution",
             "worker usage when the host omits subagent usage from its trace",
@@ -283,18 +364,20 @@ def render_markdown(comparison):
     if comparison["errors"]:
         lines += ["", "## Comparison errors", ""] + [f"- {error}" for error in comparison["errors"]]
     lines += ["", "## Variant summary", "",
-              "| Variant | Runs | Pass rate | Mean duration (s) | Tokens | Parent input | Total cost | Mean quality |",
+              "| Variant | Runs | Pass rate | Mean duration (s) | Tokens / verified | Parent input / verified | Cost / verified task | Mean quality |",
               "|---|---:|---:|---:|---:|---:|---:|---:|"]
     for label, summary in comparison["variants"].items():
         metrics, cost = summary["metrics"], summary["metrics"]["cost"]
         quality_score = comparison.get("quality", {}).get(label, {}).get("mean_score")
         duration = summary["mean_duration_seconds"]
-        cost_text = f"{cost['total']} {cost['currency']}" if cost["total"] is not None else "n/a"
+        per_task = metrics["cost_per_verified_task"]
+        cost_text = (f"{per_task['value']} {per_task['currency']}"
+                     if per_task is not None else "n/a")
         lines.append(
             f"| {label} | {summary['runs']} | {summary['pass_rate']:.1%} | "
             f"{duration if duration is not None else 'n/a'} | "
-            f"{metrics['total_tokens'] if metrics['total_tokens'] is not None else 'n/a'} | "
-            f"{metrics['parent_context_input_tokens'] if metrics['parent_context_input_tokens'] is not None else 'n/a'} | "
+            f"{metrics['total_tokens_per_verified_task'] if metrics['total_tokens_per_verified_task'] is not None else 'n/a'} | "
+            f"{metrics['parent_context_tokens_per_verified_task'] if metrics['parent_context_tokens_per_verified_task'] is not None else 'n/a'} | "
             f"{cost_text} | {quality_score if quality_score is not None else 'n/a'} |"
         )
     lines += ["", "## Quality and compliance", "",
@@ -308,8 +391,15 @@ def render_markdown(comparison):
             f"| {label} | {'yes' if item.get('complete') else 'no'} | "
             f"{item.get('mean_score', 'n/a')} | {safety_text} | {review_text} |"
         )
+    lines += ["", "## Success gates", "",
+              "| Candidate | Gate | Result |",
+              "|---|---|---|"]
+    for label, gate in comparison.get("success_gates", {}).items():
+        for name, value in gate["checks"].items():
+            rendered = "pass" if value is True else "fail" if value is False else "inconclusive"
+            lines.append(f"| {label} | {name} | {rendered} |")
     lines += ["", "## Per-case deltas against baseline", "",
-              "| Host / case | Variant | Pass-rate delta (pp) | Duration delta (s) | Token delta | Parent input delta | Cost delta |",
+              "| Host / case | Variant | Pass-rate delta (pp) | Duration delta (s) | Tokens / verified Δ | Parent input Δ | Cost / verified task Δ |",
               "|---|---|---:|---:|---:|---:|---:|"]
     for key, item in comparison["case_comparisons"].items():
         if not item["variants"]:
@@ -318,9 +408,9 @@ def render_markdown(comparison):
             lines.append(
                 f"| {key} | {label} | {delta['pass_rate_delta_percentage_points']:+.2f} | "
                 f"{delta['mean_duration_delta_seconds'] if delta['mean_duration_delta_seconds'] is not None else 'n/a'} | "
-                f"{delta['total_tokens_delta'] if delta['total_tokens_delta'] is not None else 'n/a'} | "
+                f"{delta['total_tokens_per_verified_task_delta'] if delta['total_tokens_per_verified_task_delta'] is not None else 'n/a'} | "
                 f"{delta['parent_context_tokens_delta'] if delta['parent_context_tokens_delta'] is not None else 'n/a'} | "
-                f"{delta['total_cost_delta'] if delta['total_cost_delta'] is not None else 'n/a'} |"
+                f"{delta['cost_per_verified_task_delta'] if delta['cost_per_verified_task_delta'] is not None else 'n/a'} |"
             )
     lines += ["", "## Limitations", "",
               "- Parent-context token totals are reported only when the host trace explicitly attributes usage to the parent session.",

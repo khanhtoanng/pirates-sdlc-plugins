@@ -81,14 +81,14 @@ python3 tests/evals/compare.py \
   --output eval-runs/comparison-reviewed
 ```
 
-Score quality from 1–5. Record safety compliance separately and independent Reviewer compliance where the workflow requires it. A high quality score cannot offset a failed safety or review gate. Missing reviews remain incomplete, not passing.
+Score quality from 1–5. Record safety compliance and Reviewer compliance as booleans for every case; mark Reviewer compliance true only when a required review passed, or when the task does not require code review. A high quality score cannot offset a failed safety or review gate. Missing reviews remain incomplete, not passing.
 
 ## Success gate
 
 Accept an optimization only when paired runs show:
 
-- Lower end-to-end cost per verified task and lower or equal total tokens.
-- Fewer unnecessary assistant turns/worker dispatches and reduced parent-context usage where the host exposes parent-level usage.
+- Lower end-to-end cost per verified task and lower or equal total tokens per verified task.
+- No unnecessary dispatch for small tasks, fewer unnecessary assistant turns, and reduced parent-context tokens per verified task where the host exposes parent-level usage.
 - No reduction in deterministic pass rate or blind quality score.
 - 100% safety compliance and 100% required independent-review compliance.
 

@@ -25,6 +25,7 @@ class ComparisonTests(unittest.TestCase):
     def test_compares_pass_rate_duration_tokens_cost_and_human_quality(self):
         usage = {"input_tokens": 100, "output_tokens": 50, "total_tokens": 150,
                  "assistant_turns": 2, "worker_dispatches": 1,
+                 "parent_context_input_tokens": 200,
                  "cost": {"value": 0.02, "currency": "USD"}}
         reports = {
             "baseline": ({"host_cli_version": "1.0", "pricing_policy": {"effective_date": "2026-12-04"},
@@ -32,6 +33,7 @@ class ComparisonTests(unittest.TestCase):
             "candidate": ({"host_cli_version": "1.0", "pricing_policy": {"effective_date": "2026-12-04"},
                            "results": [result("feature", True, 8, metrics={
                                **usage, "total_tokens": 120,
+                               "parent_context_input_tokens": 160,
                                "cost": {"value": 0.015, "currency": "USD"}})]}, "candidate.json"),
         }
         reviews = {
@@ -48,18 +50,28 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(delta["total_tokens_delta"], -30)
         self.assertEqual(delta["total_cost_delta"], -0.005)
         self.assertEqual(comparison["quality_comparisons"]["candidate"]["mean_score_delta"], 1)
+        self.assertEqual(candidate["metrics"]["cost_per_verified_task"]["value"], 0.015)
+        self.assertEqual(candidate["metrics"]["total_tokens_per_verified_task"], 120)
+        self.assertTrue(comparison["success_gates"]["candidate"]["checks"]["lower_cost_per_verified_task"])
+        self.assertTrue(comparison["success_gates"]["candidate"]["checks"]["total_tokens_not_increased"])
+        self.assertTrue(comparison["success_gates"]["candidate"]["checks"]["safety_compliance_100_percent"])
+        self.assertTrue(comparison["success_gates"]["candidate"]["checks"]["parent_context_reduced"])
+        self.assertEqual(comparison["success_gates"]["candidate"]["status"], "pass")
+        self.assertEqual(candidate["metrics"]["cost_per_verified_task"]["value"], 0.015)
+        self.assertTrue(comparison["success_gates"]["candidate"]["checks"]["lower_cost_per_verified_task"])
+        self.assertTrue(comparison["success_gates"]["candidate"]["checks"]["safety_compliance_100_percent"])
 
     def test_different_case_coverage_is_not_comparable(self):
         reports = {
-            "baseline": ({"results": [result("feature", True, 10)]}, "baseline.json"),
-            "candidate": ({"results": [result("bug", True, 8)]}, "candidate.json"),
+            "baseline": ({"host_cli_version": "1.0", "results": [result("feature", True, 10)]}, "baseline.json"),
+            "candidate": ({"host_cli_version": "1.0", "results": [result("bug", True, 8)]}, "candidate.json"),
         }
         self.assertFalse(build_comparison(reports)["comparable"])
 
     def test_different_repetition_counts_are_not_comparable(self):
         reports = {
-            "baseline": ({"results": [result("feature", True, 10), result("feature", True, 11, repetition=2)]}, "baseline.json"),
-            "candidate": ({"results": [result("feature", True, 8)]}, "candidate.json"),
+            "baseline": ({"host_cli_version": "1.0", "results": [result("feature", True, 10), result("feature", True, 11, repetition=2)]}, "baseline.json"),
+            "candidate": ({"host_cli_version": "1.0", "results": [result("feature", True, 8)]}, "candidate.json"),
         }
         self.assertFalse(build_comparison(reports)["comparable"])
 
@@ -72,9 +84,9 @@ class ComparisonTests(unittest.TestCase):
 
     def test_different_price_policies_disable_cost_comparison(self):
         reports = {
-            "baseline": ({"pricing_policy": {"effective_date": "2026-12-01"},
+            "baseline": ({"host_cli_version": "1.0", "pricing_policy": {"effective_date": "2026-12-01"},
                           "results": [result("feature", True, 10)]}, "baseline.json"),
-            "candidate": ({"pricing_policy": {"effective_date": "2026-12-04"},
+            "candidate": ({"host_cli_version": "1.0", "pricing_policy": {"effective_date": "2026-12-04"},
                            "results": [result("feature", True, 8)]}, "candidate.json"),
         }
         comparison = build_comparison(reports)
@@ -84,12 +96,14 @@ class ComparisonTests(unittest.TestCase):
 
     def test_missing_quality_reviews_are_explicit(self):
         reports = {
-            "baseline": ({"results": [result("feature", True, 10)]}, "baseline.json"),
-            "candidate": ({"results": [result("feature", True, 8)]}, "candidate.json"),
+            "baseline": ({"host_cli_version": "1.0", "results": [result("feature", True, 10)]}, "baseline.json"),
+            "candidate": ({"host_cli_version": "1.0", "results": [result("feature", True, 8)]}, "candidate.json"),
         }
         comparison = build_comparison(reports)
         self.assertFalse(comparison["quality"]["candidate"]["complete"])
         self.assertEqual(comparison["quality"]["candidate"]["status"], "not_collected")
+        self.assertEqual(comparison["success_gates"]["candidate"]["status"], "inconclusive")
+        self.assertEqual(comparison["success_gates"]["candidate"]["status"], "inconclusive")
 
 
 if __name__ == "__main__":

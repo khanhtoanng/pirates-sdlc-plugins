@@ -14,6 +14,7 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(usage["model"], "claude-sonnet-5-5")
         self.assertEqual(usage["reported_cost_usd"], 0.012)
         self.assertFalse(usage["input_tokens_include_cached"])
+        self.assertFalse(usage["input_tokens_include_cached"])
 
     def test_codex_turn_usage_and_dispatch_metrics(self):
         trace = (
@@ -23,6 +24,7 @@ class UsageTests(unittest.TestCase):
         metrics = extract_usage(trace, "codex")
         self.assertEqual(metrics["usage"]["total_tokens"], 180)
         self.assertTrue(metrics["usage"]["input_tokens_include_cached"])
+        self.assertTrue(metrics["usage"]["input_tokens_include_cached"])
         self.assertEqual(metrics["assistant_turns"], 1)
         self.assertEqual(metrics["worker_dispatches"], 0)
 
@@ -31,6 +33,41 @@ class UsageTests(unittest.TestCase):
         trace = '{"type":"result","usage":{"input_tokens":150,"output_tokens":30},"parent_usage":{"input_tokens":90}}'
         metrics = extract_usage(trace, "claude")
         self.assertEqual(metrics["parent_context_input_tokens"], 90)
+
+
+    def test_explicit_parent_usage_is_reported_separately(self):
+        trace = '{"type":"result","usage":{"input_tokens":150,"output_tokens":30},"parent_usage":{"input_tokens":90}}'
+        metrics = extract_usage(trace, "claude")
+        self.assertEqual(metrics["parent_context_input_tokens"], 90)
+
+    def test_cached_tokens_use_host_reported_semantics_for_cost(self):
+        pricing = {
+            "schema_version": 1, "currency": "USD",
+            "models": {"test-model": {
+                "input_per_million": 2.0,
+                "cached_input_per_million": 0.5,
+                "output_per_million": 10.0,
+            }},
+        }
+        claude = extract_usage(
+            '{"type":"result","model":"test-model","usage":{"input_tokens":1000000,"output_tokens":100000,"cached_input_tokens":200000}}',
+            "claude",
+        )
+        codex = extract_usage(
+            '{"type":"turn.completed","model":"test-model","usage":{"input_tokens":1000000,"output_tokens":100000,"cached_input_tokens":200000}}',
+            "codex",
+        )
+        self.assertEqual(calculate_cost(claude, pricing)["value"], 3.1)
+        self.assertEqual(calculate_cost(codex, pricing)["value"], 2.7)
+
+    def test_parent_context_usage_aggregates_only_when_explicit(self):
+        metrics = extract_usage(
+            '{"type":"result","usage":{"input_tokens":100,"output_tokens":20},"parent_usage":{"input_tokens":70}}',
+            "claude",
+        )
+        summary = aggregate_metrics([{"trace_metrics": metrics,
+                                      "cost": {"value": 0.01, "currency": "USD"}}])
+        self.assertEqual(summary["parent_context_input_tokens"], 70)
 
     def test_missing_usage_is_not_invented(self):
         metrics = extract_usage('{"type":"result","result":"done"}\n', "claude")

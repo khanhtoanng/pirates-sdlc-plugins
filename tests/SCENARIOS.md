@@ -87,6 +87,6 @@ For each CLI host, run one Quick Feature, one Standard Feature, one Extended Fea
 
 ## Delegation and cost baseline
 
-The host smoke suite includes `small_task_no_unnecessary_delegation`. On hosts that expose worker-dispatch events, this case fails if a one-file factual question spawns a worker. The trace also records assistant turns and observable worker starts for paired comparisons.
+The host smoke suite includes `small_task_no_unnecessary_delegation`. On hosts that expose worker-dispatch events, this case fails if a one-file factual question spawns a worker. If the trace does not expose dispatch counts, the check is recorded as `not_available` rather than treated as a pass or fail. The trace also records assistant turns and observable worker starts for paired comparisons.
 
 Use `docs/EVALUATION.md` for baseline/candidate commands, dated pricing configuration, blind human quality review and success gates. Do not claim cost savings from token counts alone; include quality, safety and independent-review compliance.

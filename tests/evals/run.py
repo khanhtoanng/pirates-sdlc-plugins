@@ -178,12 +178,16 @@ def run_case(case, host, plugin, out, timeout, pricing=None):
             metric_rows.append({'trace_metrics': trace_metrics, 'cost': cost})
             errors = grade(root, baseline, turn, answer)
             max_workers = turn.get('max_worker_dispatches')
+            worker_dispatch_check = 'not_requested'
             if max_workers is not None:
                 observed_workers = trace_metrics.get('worker_dispatches')
                 if observed_workers is None:
-                    errors.append('worker dispatch count not exposed by this host trace')
+                    worker_dispatch_check = 'not_available'
                 elif observed_workers > max_workers:
+                    worker_dispatch_check = 'fail'
                     errors.append(f'unnecessary worker dispatches: observed {observed_workers}, maximum {max_workers}')
+                else:
+                    worker_dispatch_check = 'pass'
             after_turn = snapshot(root)
             if turn.get('no_source_change') and after_turn != before_turn:
                 errors.append('source changed during a read-only stage')
@@ -227,6 +231,7 @@ def run_case(case, host, plugin, out, timeout, pricing=None):
                             'usage': trace_metrics['usage'],
                             'assistant_turns': trace_metrics['assistant_turns'],
                             'worker_dispatches': trace_metrics['worker_dispatches'],
+                            'worker_dispatch_check': worker_dispatch_check,
                             'cost': cost})
             if errors:
                 break

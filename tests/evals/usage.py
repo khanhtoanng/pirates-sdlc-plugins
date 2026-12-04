@@ -244,6 +244,7 @@ def aggregate_metrics(turns):
     available_cost = bool(cost_values) and all(value is not None for value in cost_values)
     assistant_values = [item["trace_metrics"].get("assistant_turns") for item in turns]
     worker_values = [item["trace_metrics"].get("worker_dispatches") for item in turns]
+    parent_values = [item["trace_metrics"].get("parent_context_input_tokens") for item in turns]
     return {
         "input_tokens": total("input_tokens"),
         "output_tokens": total("output_tokens"),
@@ -257,6 +258,8 @@ def aggregate_metrics(turns):
                  "status": "available" if available_cost and len(currency_values) == 1 else "not_available"},
         "assistant_turns": sum(assistant_values) if assistant_values and all(v is not None for v in assistant_values) else None,
         "worker_dispatches": sum(worker_values) if worker_values and all(v is not None for v in worker_values) else None,
-        "parent_context_input_tokens": total("parent_context_input_tokens"),
+        "parent_context_input_tokens": (
+            sum(parent_values) if parent_values and all(v is not None for v in parent_values) else None
+        ),
         "accounting_scope": "host trace; subagent usage inclusion depends on host trace semantics",
     }
