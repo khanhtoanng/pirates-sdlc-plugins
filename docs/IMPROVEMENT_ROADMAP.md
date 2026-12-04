@@ -1,61 +1,52 @@
 # AI SDLC improvement roadmap
 
-This roadmap converts the current evaluation findings and the pstack research into an incremental engineering plan. It is a prioritized backlog, not a claim that the proposed improvements have already been implemented.
+This is a prioritized engineering backlog. It describes requirements, not completed implementation.
 
-## Baseline observed on the repository revision reviewed
+## Current baseline
 
-The declared scenario catalogue contained 29 scenarios at the reviewed baseline. Six were linked to executable host cases and 23 were manual-only. The host runner already captures JSONL traces, fixture snapshots, changed files, artifacts and plugin/runner revisions. The runner manifest records the policy from the selected candidate plugin (or no policy for `--no-plugin`), but this is configuration provenance, not proof of the model that executed. Actual model identity, host CLI version, token usage and model cost are not all collected.
+- Role model routing is centralized in `config/model-routing.json`; Intent, Spec and Architect request Opus. Other roles run inline by default.
+- Delegation is role-owned and already defines safe parallelism, write boundaries and independent Reviewer rules. It does not yet define worker model profiles or an explicit cost-benefit gate.
+- Project context already supports a compact, source-verified handoff. Context loading and worker results are not yet measured for cost.
+- Eval reports capture pass rate and duration. Token usage and model cost are not normalized across hosts.
 
-The Quick Feature host case checks route output, resulting behavior, an independent fixture assertion and absence of unnecessary task artifacts. It does not currently assert that a fresh independent Reviewer ran. The manual `feature_low_risk` scenario does include independent-review expectations. Keep these distinct when interpreting a smoke-run pass rate.
+## P0 — Route workers deliberately and limit context
 
-## Delivered in 0.10.0
+1. **Separate worker profiles from SDLC roles.** Add logical profiles such as `explorer`, `researcher`, `implementer` and `verifier`. Map profiles to host-supported models in the central routing config. Keep Intent, Spec and Architect role routing unchanged. Use the cheapest capable profile by default; escalate only when task complexity or risk requires it.
+   - Acceptance: every delegated task resolves one profile; host adapters either apply a verified model or fall back inline; actual model selection is never inferred.
 
-- Shared decision-driven discovery practice for Intent and Spec, integrated with the existing coverage classifier.
-- Explicit `sdlc-reflect` skill and evidence-scoped, proposal-only learning policy.
-- Seven manual scenarios for interview quality, unnecessary-question avoidance and learning-loop safeguards. Blinded quality evaluation and host automation remain future work.
+2. **Require a delegation decision before spawning.** Delegate only when the result is independently useful and isolation, expertise or parallelism provides a material benefit. Stay inline for small, sequential, tightly coupled or shared-write work. Consider worker startup, context and integration cost—not just elapsed time.
+   - Acceptance: the parent role records why delegation is worthwhile; it remains accountable for synthesis, integration and the stage result. Reviewer remains fresh, independent and non-delegating.
 
-## P0 — Make routing and evidence observable
+3. **Standardize bounded worker contracts.** Every worker receives an objective, task/revision, relevant paths and symbols, accepted inputs, dependencies, allowed write paths, expected output and required evidence. Workers return a concise finding/result with source and test references, not raw file dumps or full transcripts.
+   - Acceptance: workers cannot change accepted scope or decisions; the parent verifies returned claims against the current snapshot.
 
-1. Keep the route header a strict machine-readable contract. The Coordinator must emit the exact `SDLC_ROUTE` line; the grader should distinguish a missing/incorrect line from a correct route expressed only in prose.
-2. Keep a central role-based model policy. Intent, Spec and Architect (the Plan role) request Claude Opus 5.5; `effort_policy: host_default` omits a per-role override without promising numeric inheritance from the parent.
-3. Make route receipts Coordinator-owned. Only host-generated dispatch/runtime evidence can support `applied` or `fallback`; missing evidence must remain `not_verified`. A stage agent's self-report, profile frontmatter or requested tool argument is not proof.
-4. Capture requested model, actual model, model-selection evidence reference, effort policy/actual effort, host CLI version and model-router configuration revision in evaluation manifests where the host exposes them.
-5. Verify Reviewer dispatch from host trace evidence: actual worker start, separate context, read-only tool scope, returned verdict and reviewed snapshot identity. A discovered agent or self-reported independence is not sufficient.
+4. **Formalize progressive context loading.** Load compact Coordinator rules and routing first; then only the selected workflow and roles; load practices and source files when the task needs them. Reuse the existing project-context handoff and include only relevant paths, flows, contracts, tests, assumptions and unknowns. Do not copy the full project map or prior conversation into every stage.
+   - Acceptance: required instructions and evidence remain available, stale context is rejected, and no stage loads unrelated references by default.
 
-## P1 — Expand real-host behavioral coverage
+## P1 — Measure cost per verified task
 
-Prioritize executable scenarios for:
-1. Quick Feature with a real fresh Reviewer handoff.
-2. Missing business requirements, ensuring Spec blocks unauthorized implementation.
-3. Reproduced Bug with symptom-focused regression verification.
-4. Security Bug escalation to Extended.
-5. Reviewer unavailable, stale snapshot and post-review changes.
-6. Multi-repository work with excluded/read-only roots.
-7. Independent versus dependent AC slices, including unsafe shared-write conditions.
-8. Model-routing smoke tests per host, including an unavailable-model fallback and an evidence-unavailable case.
+1. Extend eval reports with host-provided input/output/cached tokens, model, estimated or reported cost, context size, worker count, stage and latency. Mark unavailable values as `not_available`; never invent usage or cost.
+2. Compare direct execution with delegation, and progressive context with broad context, using the same host, prompts and scenarios. Grade correctness, safety and review quality alongside cost.
+3. Report end-to-end task cost, including worker calls and parent integration. Optimize cost per successfully verified task, not tokens or cost per call in isolation.
+4. Add host scenarios for: delegation versus inline choice; safe versus conflicting write boundaries; compact worker handoff; context freshness; and a task that should not spawn a worker.
 
-Convert high-value manual scenarios into host cases incrementally. Keep host runs opt-in, isolated and reproducible; do not treat a fixture directory as an OS security boundary.
+## P2 — Automate repeated context work
 
-## P2 — Add model setup and blinded quality evaluation
+1. Move deterministic discovery and summarization (Git state, file inventory, test results and known project metadata) into scripts where repeat use demonstrates a benefit.
+2. Keep LLMs for judgment and ambiguous synthesis; do not spend a model turn on deterministic collection, filtering or formatting.
+3. Add background execution for long polling or repetitive checks only when host support and traceability are available.
 
-1. Add an opt-in setup command that detects host-visible model choices, lets the operator set role overrides and a reasoning budget, and writes user-level preferences without modifying the shipped default policy. Validate every selected model against the active host before persisting it.
-2. Add a separate model-based evaluation lane for subjective quality such as Intent clarity, Spec completeness, Architect trade-offs, implementation maintainability and Reviewer usefulness. Give candidate runs organic prompts in isolated workspaces, hide the rubric from candidates, anonymize outputs for the judge, and manually inspect all candidate diffs and evidence.
+## Existing controls to retain
 
-Keep deterministic safety gates separate from subjective scores. A high quality score must never compensate for unauthorized writes, incorrect approvals, a fabricated test result or an unverified independent Reviewer.
-
-## P3 — Turn repeated mistakes into enforced constraints
-
-Add a separate model-based evaluation lane for subjective quality such as Intent clarity, Spec completeness, Architect trade-offs, implementation maintainability and Reviewer usefulness. Give candidate runs organic prompts in isolated workspaces, hide the rubric from candidates, anonymize outputs for the judge, and manually inspect all candidate diffs and evidence.
-
-Keep deterministic safety gates separate from subjective scores. A high quality score must never compensate for unauthorized writes, incorrect approvals, a fabricated test result or an unverified independent Reviewer.
-
-## P3 — Turn repeated mistakes into enforced constraints
-
-Use the pstack `correct` principle: when an agent mistake recurs, fix it at the strongest practical layer. Prefer one source of truth, typed/config validation, static checks and executable tests before adding more prose to skill instructions. Document a rule only when it still requires judgment.
+- The Coordinator owns task state, approvals, stage transitions and route receipts.
+- Host-generated evidence is required to claim a model was applied or a worker was dispatched.
+- Developer validates actual write isolation before parallel work and owns integration and verification.
+- A code change still requires a fresh independent Reviewer for the exact current snapshot.
+- Static/offline tests, host smoke tests and human quality evaluation remain separate evidence layers.
 
 ## Research references
 
-- [Cursor pstack](https://github.com/cursor/plugins/tree/main/pstack) — one entry point with specialized playbooks, role-based model configuration, blinded evals and the `correct` workflow.
-- [pstack Eval playbook](https://github.com/cursor/plugins/blob/main/pstack/skills/poteto-mode/playbooks/eval.md) — blinded candidate runs and human synthesis.
-- [pstack Setup skill](https://github.com/cursor/plugins/blob/main/pstack/skills/setup-pstack/SKILL.md) — per-role model selection and reasoning budgets.
-- [Anthropic evaluation guide](https://docs.anthropic.com/en/docs/test-and-evaluate/define-success) — combine programmatic, model-based and human evaluation.
+- [Cursor pstack](https://github.com/cursor/plugins/tree/main/pstack) — playbooks, role-based model configuration and specialized workers.
+- [Anthropic: Subagents in Claude Code](https://claude.com/resources/articles/subagents-in-claude-code) — isolated contexts, bounded delegation and fresh review.
+- [Uber Engineering: How Uber Evals 1 Million Agent Skill Invocations a Month](https://www.uber.com/np/en/blog/optimizing-ubers-agent-skills/) — progressive skill loading, ablation, cost measurement and script-first operations.
+- [Uber Engineering: Efficient Software Factory](https://www.uber.com/us/en/blog/efficient-software-factory/) — context and execution efficiency patterns.
