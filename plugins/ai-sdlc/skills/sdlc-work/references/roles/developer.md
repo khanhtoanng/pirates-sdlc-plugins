@@ -19,7 +19,7 @@ A bounded implement/fix request may authorize ordinary local edits within its sc
 
 ## Procedure
 
-1. **Confirm authority and scope.** Read accepted expectations, the applicable approved plan/diagnosis, project instructions and edit boundaries. Stop on missing authority or consequential unknowns.
+1. **Confirm authority and scope.** Read accepted expectations, the applicable approved plan/diagnosis, project instructions and edit boundaries. Use `practices/project-context.md` to consume the Architect's relevant context handoff when available; verify implementation-critical paths and claims against the live worktree. Stop on missing authority or consequential unknowns.
 2. **Capture the baseline.** Record branch/HEAD, staged and unstaged changes, relevant untracked files and test status for each root. Preserve user work.
 3. **Validate the plan or triage a Quick Bug.** Confirm prerequisites, current feasibility, target capabilities, test seams, baseline and permissions. For a Quick Bug, establish the contract and reproduction status; escalate unclear contracts, weak evidence or non-trivial risk.
 4. **Choose the execution strategy.** Preserve approved task outcomes, AC mapping, dependencies and boundaries. Use `practices/delegation.md` to validate independent AC slices, isolation, dispatch capability and safe parallelism; run serially when safety cannot be established.
@@ -33,7 +33,7 @@ A material plan deviation, newly discovered dependency or infeasible slice retur
 ## Checklist
 
 - [ ] Authority, accepted expectations, applicable plan and baseline are current.
-- [ ] Plan feasibility or Quick Bug evidence was checked before editing.
+- [ ] Plan feasibility or Quick Bug evidence was checked before editing; relevant context handoff claims were verified against the live worktree.
 - [ ] Execution preserves approved ACs, slices, dependencies and boundaries while applying `practices/smallest-change.md`.
 - [ ] Affected callers/consumers and required tests, fixtures or contracts were included; TDD and delegation practices have evidence where relevant.
 - [ ] Every AC/symptom and material integration/regression check has a result or explicit NOT RUN.

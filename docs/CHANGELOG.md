@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added approval-first `sdlc-setup map` generation for a compact, source-tracked project context bundle; Architect, Developer and Reviewer consume it with live-source verification.
+
 - Added a shared decision-driven discovery interview for Intent and Spec, with dependency-aware question rounds and explicit recommendations. Existing `coverage.md` remains the sole requirement classifier.
 - Added the opt-in `sdlc-reflect` skill and shared evidence-scoped learning policy. Reflection proposes improvements only; it does not scan unrelated transcripts, mutate shared instructions, change model routing or open PRs.
 - Added seven manual eval scenarios for discovery quality, unnecessary questioning, evidence scope, recurrence and promotion safeguards. Bumped plugin manifests to 0.10.0.

@@ -87,6 +87,8 @@ sdlc-work resume customer-status
 
 Host-specific invocation prefixes are in [Hosts](HOSTS.md).
 
+To prepare reusable repository context, run `sdlc-setup map`. It proposes a compact `.ai-sdlc/context/` bundle and writes it only after approval. Normal workflow execution can use the map when it is fresh; live source remains authoritative.
+
 ## 6. Understand authority
 
 A scoped implement/fix request may authorize ordinary local edits within its stated scope and host/project policy. Planning, research and review are read-only unless separate authority is provided. Plan approval is not edit authority.

@@ -58,7 +58,7 @@ required_references = (
     "workflows/feature", "workflows/bug", "workflows/spike",
     "roles/intent", "roles/spec", "roles/architect", "roles/developer",
     "roles/reviewer", "roles/researcher",
-    "practices/coverage", "practices/workspace", "practices/review",
+    "practices/coverage", "practices/workspace", "practices/project-context", "practices/review",
     "practices/tdd", "practices/delegation", "practices/integrations",
     "practices/smallest-change", "practices/discovery-interview", "practices/learning",
 )
@@ -130,6 +130,17 @@ check((PLUGIN / "com.github.copilot/agents/sdlc-opus-stage.agent.md").is_file(),
       "missing Copilot Opus stage agent")
 check("Developer performs implementation plus verification" in skill,
       "Coordinator must assign verification to Developer")
+setup_skill = (SKILLS / "sdlc-setup/SKILL.md").read_text(encoding="utf-8")
+project_context = (REFS / "practices/project-context.md").read_text(encoding="utf-8")
+check("<inspect|map|configure>" in setup_skill and "**map:**" in setup_skill,
+      "sdlc-setup must expose the map operation")
+for phrase in ("WAIT for explicit approval", ".ai-sdlc/context/", "manifest.json", "CONFLICT"):
+    check(phrase.lower() in setup_skill.lower(), f"sdlc-setup map missing safeguard: {phrase}")
+for phrase in ("OBSERVED", "INFERRED", "UNKNOWN", "STALE", "manifest.json", "Reviewer"):
+    check(phrase.lower() in project_context.lower(), f"project-context practice missing contract: {phrase}")
+check("references/practices/project-context.md" in skill,
+      "Coordinator must load the project-context practice")
+
 
 roles = ("intent", "spec", "architect", "developer", "reviewer", "researcher")
 for name in roles:
@@ -203,6 +214,12 @@ for phrase in ('Does it need to exist?', 'Already in this codebase?', 'Standard 
           f'smallest-change practice missing principle: {phrase}')
 check('practices/tdd.md' in architect and 'practices/tdd.md' in developer and 'practices/tdd.md' in reviewer,
       'Architect, Developer and Reviewer must refer to the single TDD practice')
+check('practices/project-context.md' in architect and 'live source' in architect.lower(),
+      'Architect must use project context as a source-verified navigation aid')
+check('practices/project-context.md' in developer and 'live worktree' in developer.lower(),
+      'Developer must verify context handoff claims against the live worktree')
+check('practices/project-context.md' in reviewer and 'independently verify' in reviewer.lower(),
+      'Reviewer must independently verify claims instead of trusting generated context')
 check('RED → GREEN → REFACTOR' not in developer and '**RED:**' not in developer,
       'Developer duplicates the normative TDD sequence')
 check('independent AC' in developer and 'delegation.md' in developer,

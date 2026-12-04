@@ -28,7 +28,7 @@ Start with the [human user guide](docs/USER_GUIDE.md), then use the [documentati
 - **GitHub Copilot CLI:** `copilot -p "Use /sdlc-work feature standard Add customer status" --plugin-dir /path/to/plugins/ai-sdlc`
 - **Codex:** `sdlc-work spike standard Compare two approaches for offline sync`
 
-Optional skills: `sdlc-setup` inspects or configures an approved workspace; `sdlc-doctor` checks plugin and host readiness; `sdlc-reflect` reviews selected completed-run evidence and proposes improvements.
+Optional skills: `sdlc-setup inspect` checks a workspace, `sdlc-setup map` proposes reusable project context, and `sdlc-setup configure` manages approved workspace configuration; `sdlc-doctor` checks readiness; `sdlc-reflect` proposes evidence-based improvements.
 
 ## Task records
 

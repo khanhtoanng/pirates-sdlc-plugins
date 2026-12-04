@@ -28,7 +28,7 @@ Identify actual repository-relative file paths when inspection supports them. A 
 ### Feature
 
 1. **Confirm the planning basis.** Read the accepted Intent/Spec revision, full ACs and provenance, project instructions and constraints. Route unresolved consequential WHAT decisions to the Coordinator.
-2. **Investigate the relevant system.** Trace the relevant flow, not just the target file: entry points, callers/consumers, callees, contracts, relevant tests, fixtures, configuration, exports and affected roots. Note material compatibility, data, security and operational consequences. Record only findings that change the approach or plan; distinguish observed facts, sources, assumptions and unknowns. Do not turn this into an unrelated repository-wide audit.
+2. **Investigate the relevant system.** If a project context map exists, use `practices/project-context.md` to locate candidate entry points, flows, contracts and tests, then verify every planning-critical claim against the live source and current snapshot. Trace the relevant flow, not just the target file: entry points, callers/consumers, callees, contracts, relevant tests, fixtures, configuration, exports and affected roots. Note material compatibility, data, security and operational consequences. Record only findings that change the approach or plan; distinguish observed facts, sources, assumptions and unknowns. Do not turn this into an unrelated repository-wide audit.
 3. **Choose the smallest complete approach.** Apply `practices/smallest-change.md`. Inspect existing project patterns and, for meaningful design decisions, consider whether a suitable pattern or domain structure solves an observed problem. Record the chosen pattern and reason, or state that none is needed. Explain only material trade-offs; exclude speculative abstractions, dependencies, flexibility and unrelated cleanup.
 4. **Decompose into reviewable slices.** Map every accepted AC to complete, independently verifiable behavior tasks. Merge tasks that cannot be verified independently and split tasks only when needed for coherent execution and review.
 5. **Map files and sequence work.** For every task/file pair, state the repository, exact evidenced path, CREATE/UPDATE operation and specific code responsibility. Mark uncertain paths UNKNOWN. Build only genuine dependency edges with reasons, identify ready work and propose parallel groups without promising dispatch.
@@ -46,6 +46,7 @@ When asked for a read-only architecture comparison, provide evidence and trade-o
 
 - [ ] Accepted expectations, project constraints and relevant code/contracts were inspected.
 - [ ] Relevant entry points, callers/consumers, contracts and affected roots are traced; material findings are evidence-backed or marked unknown.
+- [ ] Any project context map used was freshness-checked; planning-critical paths and claims were verified against live source.
 - [ ] The approach follows `practices/smallest-change.md`; any proposed pattern solves an observed problem, or no new pattern is needed.
 - [ ] Every accepted AC maps to complete tasks and evidenced task/file rows, or explicit UNKNOWN targets.
 - [ ] Blockers are genuine and reasoned; ready work and parallel candidates are clear.
