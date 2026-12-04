@@ -40,6 +40,7 @@ The Coordinator resolves role-to-model assignments from `plugins/ai-sdlc/config/
 
 - `discovery-interview.md` owns dependency-aware decision interviews shared by Intent and Spec; it does not replace requirement classification.
 - `coverage.md` classifies accepted rules versus verification examples and consequential questions.
+- `project-context.md` owns generated project-map trust/freshness and role-specific context consumption; `sdlc-setup map` owns generation.
 - `learning.md` owns evidence scope, lesson durability, recurrence thresholds and improvement routing for the opt-in `sdlc-reflect` skill.
 - `smallest-change.md` owns the shared approach-selection and implementation-simplification method used by Architect and Developer.
 - `tdd.md` owns test-seam guidance, RED/GREEN/REFACTOR and TDD evidence.
@@ -53,7 +54,7 @@ The Coordinator resolves role-to-model assignments from `plugins/ai-sdlc/config/
 
 ## Task-record ownership
 
-The normative persistence and state-transition contract lives in `core/modes.md`; the human-facing location and file guide is [Task records](TASK_RECORDS.md).
+The normative persistence and state-transition contract lives in `core/modes.md`; the human-facing location and file guide is [Task records](TASK_RECORDS.md). Project context is a separate, optional navigation layer under `.ai-sdlc/context/`; it never replaces task records or source evidence.
 
 ## Evidence and authority
 
