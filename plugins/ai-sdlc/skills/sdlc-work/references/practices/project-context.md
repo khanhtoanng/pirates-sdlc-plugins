@@ -42,6 +42,29 @@ The setup skill may propose this compact bundle in one selected workspace root:
 
 The index is the entry point. Keep each document concise and link to source files instead of copying their contents. Describe only observed technology, entry points, module responsibilities, important flows, contracts, tests and useful commands. Qualify inferences and list material unknowns; omit unsupported sections rather than inventing content.
 
-The manifest records schema version, generator/plugin version, generation time, repository roots, source revision, source paths and Git blob IDs when available, dirty source paths, and generated files. If the host cannot capture a reliable source identity, record freshness as NOT VERIFIED. Do not claim the map is current based only on its existence.
+The manifest records schema version, generator/plugin version, generation time, overall freshness, repository roots, source revisions, source paths and Git blob IDs when available, dirty source paths, and generated files. Use this minimal shape:
+
+```json
+{
+  "schema_version": 1,
+  "generated_by": { "plugin": "ai-sdlc", "version": "<version>" },
+  "generated_at": "<ISO-8601>",
+  "freshness": "verified | not_verified",
+  "roots": [
+    {
+      "alias": "<root>",
+      "path": "<workspace-relative path>",
+      "source_revision": "<git revision or null>",
+      "dirty_source_paths": [],
+      "source_files": [
+        { "path": "<repository-relative path>", "blob_sha": "<sha or null>", "status": "clean | dirty | unavailable" }
+      ]
+    }
+  ],
+  "generated_files": ["index.md", "architecture.md", "testing.md"]
+}
+```
+
+Keep source-file lists scoped to the evidence used, not every repository file. If the host cannot capture a reliable source identity, record freshness as NOT VERIFIED. Do not claim the map is current based only on its existence.
 
 Do not generate AGENTS.md, CLAUDE.md, host rules, hooks, MCP configuration, code, tests or dependencies as part of this bundle. Do not overwrite manually maintained files.
