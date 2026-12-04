@@ -34,11 +34,24 @@ Do not copy stage checklists, artifact maps, TDD steps or host-specific dispatch
 
 ## Snapshots and transitions
 
-- Identify each relevant root by branch/HEAD, staged and unstaged patch identity, and relevant untracked paths/content. HEAD alone does not identify a dirty worktree.
+- Identify each relevant root by branch/HEAD, staged and unstaged patch identity, and relevant untracked paths/content. HEAD alone does not identify a dirty worktree. Task-record files in the canonical task directory (`.sdlc/changes/<task-id>/`) are excluded from source-snapshot identity and source diff inspection; task state, approvals and artifacts remain independently validated under `core/modes.md`.
 - Before each handoff, verify the prior role's documented exit conditions, required evidence, scope and current source/snapshot. A role's READY is a proposal; the Coordinator validates it.
 - Recheck authority, excluded roots and material unknowns at every transition and after resume.
 - Any relevant code or source change invalidates affected verification. A change after review requires fresh verification and independent review.
+- Repair cap (all modes): after at most three Developer-repair → fresh-review cycles that end in `CHANGES_REQUESTED`, stop and return NEEDS_DECISION to the owner.
 - AI_PASS is evidence from a fresh independent Reviewer for the exact identified snapshot; it is not human acceptance, merge or deployment authorization.
+
+## Status vocabulary
+
+Prose labels are UPPER-CASE with spaces; machine receipts and state values are lower_snake. Do not use underscore forms of prose labels.
+
+| Meaning | Prose | Receipt/state |
+|---|---|---|
+| Evidence absent or unconfirmed | NOT VERIFIED | not_verified |
+| Check not executed | NOT RUN | not_run |
+| Role handoff | READY, READY FOR REVIEW (Developer), NEEDS DECISION, BLOCKED | ready, ready_for_review, needs_decision, blocked |
+| Review verdict | AI PASS, CHANGES REQUESTED, BLOCKED | ai_pass, changes_requested, blocked |
+| Bug outcome | VERIFIED FIX, PARTIAL, UNVERIFIED | verified_fix, partial, unverified; use NOT VERIFIED elsewhere |
 
 ## Completion
 

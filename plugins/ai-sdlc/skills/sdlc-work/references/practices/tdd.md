@@ -19,7 +19,7 @@ This is a **normative runtime contract**, not an external skill installation. Th
 
 ## Reviewer: evidence, not a TDD label
 
-Check that recorded RED was the **expected test failure**, GREEN passed after the fix, any refactor was rerun, and assertions actually detect plausible incorrect behavior rather than implementation-call counts or tautologies. Confirm tests cover affected ACs and meaningful risk cases on the current snapshot. Report `TDD: BUILT_IN | UPSTREAM | NOT_APPLICABLE | NOT_RUN` and evidence/exception; where no tool run can be verified, use `NOT_RUN` regardless of prose claims. Missing required verification blocks `AI_PASS`.
+Check that recorded RED was the **expected test failure**, GREEN passed after the fix, any refactor was rerun, and assertions actually detect plausible incorrect behavior rather than implementation-call counts or tautologies. Confirm tests cover affected ACs and meaningful risk cases on the current snapshot. Report `TDD: BUILT_IN | UPSTREAM | NOT_APPLICABLE | NOT RUN` and evidence/exception; where no tool run can be verified, use `NOT RUN` regardless of prose claims. Missing required verification blocks `AI_PASS`.
 
 **Evidence (reuse an existing ticket/PR/change record; no mandatory new report file):** AC or regression ID, small test seam, exact RED command/result/failure reason, GREEN command/result, refactor rerun (if any), final meaningful checks, TDD status and limitations.
 

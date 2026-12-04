@@ -26,5 +26,5 @@ Only the three task types above are valid. Refactoring, dependency updates and i
 - "API returns 500 for empty password instead of expected 400" → bug / quick or standard depending on impact.
 - "Explore whether offline sync is feasible" → spike / standard; stop after recommendation.
 - "Should we use Postgres or DynamoDB?" → spike, not a feature implementation.
-- "Fix authorization bypass" → bug / extended regardless of one repository.
+- "Fix authorization bypass" → bug; mode follows evidence (`core/modes.md`): Extended when scope, cause or data exposure is unclear or broad; Quick/Standard when reproduced, single-point and the contract is clear. The fresh Reviewer is mandatory in every mode.
 </routing-examples>

@@ -13,7 +13,7 @@ This practice defines what the Coordinator presents to a human and when an expli
 | Code review | Independent findings, verification gaps and residual risks | Organization-specific or high-risk final acceptance is required; review does not authorize merge/deploy |
 | Spike decision | Evidence, contrary evidence, options, confidence and PROCEED/CLARIFY/STOP | Owner decides whether to create a separate Feature/Bug task |
 
-Do not re-approve unchanged accepted sources or claim unobserved consent. AI workers do not ask the owner directly or grant themselves authority; the Coordinator raises one material question at a time.
+Do not re-approve unchanged accepted sources or claim unobserved consent. AI workers do not ask the owner directly or grant themselves authority; the Coordinator raises one dependency-safe question round at a time (`practices/discovery-interview.md`).
 
 ## Spec review card
 

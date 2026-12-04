@@ -113,7 +113,7 @@ For a Spike without an experiment, mark both optional stages not_applicable with
 8. For requested changes, revise the same artifact, increment revision, rerun the checklist and request approval again. Rejection cancels the task; ambiguity requires clarification.
 9. After approval, run only the next applicable stage. Plan approval does not grant extra edit or privileged-operation authority.
 10. A material change to source, requirements, scope, plan or code invalidates affected downstream evidence. Do not reapprove unaffected stages.
-11. Developer verification failure blocks the stage. A repair requires Developer re-verification and fresh independent review. Escalate after at most three repair/review cycles.
+11. Developer verification failure blocks the stage. A repair requires Developer re-verification and fresh independent review. The three-cycle cap in `core/runtime.md` applies.
 12. Final Reviewer approval completes workflow evidence; it does not authorize merge, production migration or deployment.
 
 ### Durable state and canonical location

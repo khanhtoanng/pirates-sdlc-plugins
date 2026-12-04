@@ -22,6 +22,10 @@ Use this shared practice in Intent and Spec when consequential owner decisions r
 6. **Wait and update.** Do not infer answers from silence. Apply the owner's answers, resolve affected branches and recalculate the frontier. Repeat only while consequential decisions remain.
 7. **Close with shared understanding.** Summarize the problem/scope (Intent) or observable rules/decisions (Spec). If ambiguity remains, ask another round; otherwise use the role's existing exit conditions.
 
+## Rounds across the stage-agent boundary
+
+When Intent or Spec runs in a stage agent, it does not ask the owner. Each dispatch returns `NEEDS_DECISION` with the current question frontier and a compact decision-tree state (resolved decisions, open questions, recommendations). The Coordinator asks one round, records the answers in the task record (or the turn context in Quick/Standard) and re-dispatches with only that state plus the role inputs.
+
 ## Question shape
 
 - **Decision:** one consequential question, phrased so Yes accepts the recommendation.

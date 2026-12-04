@@ -1,6 +1,6 @@
 # AI SDLC — local-first plugin for Claude Code, Cursor, Codex and GitHub Copilot
 
-**Version 0.10.0.** One installed plugin coordinates engineering work across one or more repositories. It does not generate project harness files or install hooks, MCPs or integrations by default.
+**Version 0.10.1.** One installed plugin coordinates engineering work across one or more repositories. It does not generate project harness files or install hooks, MCPs or integrations by default.
 
 ## Choose a task type and mode
 

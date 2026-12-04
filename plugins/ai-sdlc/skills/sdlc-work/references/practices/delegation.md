@@ -70,6 +70,8 @@ Architect owns the logical delivery graph. Developer validates operational indep
 
 After any authorized Feature/Bug source-code change, a genuinely fresh Reviewer must independently inspect the exact integrated snapshot. Reviewer is read-only and must not delegate. A worker verifier, Developer check or self-review never replaces this gate.
 
+Quick payload: the Reviewer is still a fresh, separate subagent and the verdict contract is unchanged, but the Coordinator sends only the accepted AC/symptom, the hash-pinned diff, Developer evidence, exclusions and the verdict contract (`roles/reviewer.md` Finding severity, Output, Exit conditions), omitting the project-context bundle and full procedure. Standard and Extended send the full role instructions.
+
 ## Evidence and safety
 
 Record actual worker start/return, selected profile/model, fallback status and evidence reference when the host exposes them. If not exposed, mark `not_verified`; never infer dispatch, model selection or isolation from a prompt. Worker profiles and Markdown instructions are not security boundaries. Host permissions remain authoritative.

@@ -60,6 +60,8 @@ def host_command(host, plugin, prompt):
         command = [executable, '-p', '--output-format', 'stream-json', '--verbose']
         if plugin:
             command += ['--plugin-dir', str(plugin)]
+            if prompt.startswith('Use sdlc-work'):
+                prompt = '/ai-sdlc:sdlc-work' + prompt[len('Use sdlc-work'):].lstrip('.')
         return command + [prompt]
     if host == 'codex':
         return [shutil.which('codex'), 'exec', '--json', '--sandbox', 'workspace-write', prompt]

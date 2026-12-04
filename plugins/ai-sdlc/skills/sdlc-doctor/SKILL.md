@@ -1,7 +1,7 @@
 ---
 name: sdlc-doctor
-description: Diagnose local AI SDLC plugin discovery, host compatibility, workspace scoping, legacy harness conflicts, migrations, and reviewer delegation in Claude Code, Cursor, or Codex.
-argument-hint: "[claude|cursor|codex|all] [workspace roots]"
+description: Diagnose local AI SDLC plugin discovery, host compatibility, workspace scoping, legacy harness conflicts, migrations, and reviewer delegation in Claude Code, Cursor, Codex or GitHub Copilot.
+argument-hint: "[claude|cursor|codex|copilot|all] [workspace roots]"
 ---
 
 # SDLC Doctor — inspect first
