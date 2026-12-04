@@ -16,7 +16,7 @@ Before native subagent dispatch:
 1. Choose one profile from the task's purpose: `explorer` for read-only code discovery, `researcher` for bounded evidence/alternatives, `implementer` for an approved file-bounded code slice, or `verifier` for a narrow check.
 2. Read the profile's canonical model and resolve it through the active host adapter's `worker_profiles` mapping.
 3. Dispatch only when the host exposes native subagent support and the mapped model is selectable. Omit per-worker effort when `effort_policy: host_default`.
-4. Verify the actual model and dispatch from host-generated evidence. A profile name, requested model or worker self-report is not proof.
+4. Verify the actual model and dispatch from host-generated evidence. A profile name, requested model, agent's self-report or worker self-report is not proof.
 5. If model selection or native dispatch is unavailable, use the configured parent-model inline fallback only when the work is still safe inline. Record the fallback; otherwise report `not_verified` and do not claim a worker ran.
 
 A worker profile is a model preference, not an isolation or permission boundary. The parent role supplies the exact task contract and remains accountable for the result.
