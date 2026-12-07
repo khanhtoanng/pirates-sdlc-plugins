@@ -1,20 +1,71 @@
 #!/usr/bin/env python3
-"""Compare completed host evals, usage, cost and blind quality reviews."""
+"""Compare completed host evals with pass^k reliability, sign tests, bootstrap CIs and blind reviews."""
 import argparse
 from collections import defaultdict
 import json
+import math
 from pathlib import Path
+import random
 import re
-from statistics import mean
+from statistics import mean, median
 
 
 def _numeric(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def pass_pow_k(n, c, k):
+    """Unbiased estimator for pass^k: probability that k randomly chosen runs all pass."""
+    if k < 1 or n < k:
+        return None
+    if c < k:
+        return 0.0
+    return round(math.comb(c, k) / math.comb(n, k), 4)
+
+
+def sign_p(wins, losses):
+    """Two-sided exact binomial sign-test p-value over non-tied paired tasks."""
+    n = wins + losses
+    if n == 0:
+        return 1.0
+    k = min(wins, losses)
+    return round(min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / (2 ** n)), 4)
+
+
+def bootstrap_ratio_ci(pairs, resamples=2000, seed=20261207):
+    """Deterministic 95% bootstrap CI of geometric mean ratio (candidate / baseline) across tasks."""
+    valid = [(float(a), float(b)) for a, b in pairs if _numeric(a) and _numeric(b) and a > 0 and b > 0]
+    if not valid:
+        return {"geometric_mean_ratio": None, "ci95_low": None, "ci95_high": None, "pairs": 0}
+    log_ratios = [math.log(b / a) for a, b in valid]
+    point = math.exp(sum(log_ratios) / len(log_ratios))
+    if len(log_ratios) < 2:
+        val = round(point, 4)
+        return {"geometric_mean_ratio": val, "ci95_low": val, "ci95_high": val, "pairs": 1}
+    rng = random.Random(seed)
+    n = len(log_ratios)
+    means = sorted(
+        math.exp(sum(log_ratios[rng.randrange(n)] for _ in range(n)) / n)
+        for _ in range(resamples)
+    )
+    lo_idx = max(0, int(0.025 * resamples))
+    hi_idx = min(resamples - 1, int(0.975 * resamples))
+    return {
+        "geometric_mean_ratio": round(point, 4),
+        "ci95_low": round(means[lo_idx], 4),
+        "ci95_high": round(means[hi_idx], 4),
+        "pairs": n,
+    }
+
+
 def _sum_metric(rows, key):
     values = [row.get("metrics", {}).get(key) for row in rows]
     return sum(values) if values and all(_numeric(value) for value in values) else None
+
+
+def _median_metric(rows, key):
+    values = [row.get("metrics", {}).get(key) for row in rows if _numeric(row.get("metrics", {}).get(key))]
+    return round(float(median(values)), 4) if values else None
 
 
 def _cost_summary(rows):
@@ -23,13 +74,22 @@ def _cost_summary(rows):
         cost = row.get("metrics", {}).get("cost", {})
         value = cost.get("value") if isinstance(cost, dict) else None
         if not _numeric(value):
-            return {"total": None, "mean": None, "currency": None, "status": "not_available"}
+            return {"total": None, "mean": None, "median": None, "min": None, "max": None,
+                    "currency": None, "status": "not_available"}
         values.append(value)
         currencies.add(cost.get("currency"))
     if len(currencies) != 1 or None in currencies:
-        return {"total": None, "mean": None, "currency": None, "status": "mixed_currency"}
-    return {"total": round(sum(values), 8), "mean": round(mean(values), 8),
-            "currency": next(iter(currencies)), "status": "available"}
+        return {"total": None, "mean": None, "median": None, "min": None, "max": None,
+                "currency": None, "status": "mixed_currency"}
+    return {
+        "total": round(sum(values), 8),
+        "mean": round(mean(values), 8),
+        "median": round(float(median(values)), 8),
+        "min": round(min(values), 8),
+        "max": round(max(values), 8),
+        "currency": next(iter(currencies)),
+        "status": "available",
+    }
 
 
 def _summarize_metrics(rows):
@@ -42,6 +102,7 @@ def _summarize_metrics(rows):
         "total_input_tokens": _sum_metric(rows, "input_tokens"),
         "total_output_tokens": _sum_metric(rows, "output_tokens"),
         "total_tokens": total_tokens,
+        "median_tokens": _median_metric(rows, "total_tokens"),
         "assistant_turns": assistant_turns,
         "worker_dispatches": _sum_metric(rows, "worker_dispatches"),
         "parent_context_input_tokens": parent_tokens,
@@ -66,12 +127,99 @@ def _summarize_metrics(rows):
 def _summarize_case(rows):
     durations = [row["duration_seconds"] for row in rows if row["duration_seconds"] is not None]
     passed = sum(row["passed"] for row in rows)
+    n = len(rows)
+    timed_out = sum(bool(row.get("timed_out")) for row in rows)
+    mut_rates = [row["mutation_kill_rate"] for row in rows if _numeric(row.get("mutation_kill_rate"))]
+    rev_checks = [row["reviewer_trace_verified"] for row in rows if isinstance(row.get("reviewer_trace_verified"), bool)]
+    completed_turns = sum(row.get("completed_turns", 1) for row in rows)
+    expected_turns = sum(row.get("expected_turns", 1) for row in rows)
     return {
-        "runs": len(rows), "passed": passed, "pass_rate": passed / len(rows),
+        "runs": n,
+        "passed": passed,
+        "pass_rate": passed / n,
+        "pass_pow_3": pass_pow_k(n, passed, 3),
+        "pass_pow_all": pass_pow_k(n, passed, n),
+        "flaky": (0 < passed < n) if n >= 2 else False,
+        "timed_out_runs": timed_out,
+        "turn_completion_rate": round(completed_turns / expected_turns, 4) if expected_turns else 1.0,
+        "mutation_kill_rate": round(mean(mut_rates), 4) if mut_rates else None,
+        "reviewer_trace_verified_rate": (sum(rev_checks) / len(rev_checks)) if rev_checks else None,
         "mean_duration_seconds": round(mean(durations), 2) if durations else None,
+        "median_duration_seconds": round(float(median(durations)), 2) if durations else None,
+        "duration_range_seconds": (
+            [round(min(durations), 2), round(max(durations), 2)] if durations else None
+        ),
         "scenario_ids": sorted({s for row in rows for s in row["scenario_ids"]}),
         "metrics": _summarize_metrics(rows),
     }
+
+
+def _summarize_variant_reliability(case_summaries, all_rows):
+    cases_list = list(case_summaries.values())
+    n_cases = len(cases_list)
+    multi_rep_cases = [c for c in cases_list if c["runs"] >= 2]
+    pow3_vals = [c["pass_pow_3"] for c in cases_list if c["pass_pow_3"] is not None]
+    mut_vals = [r["mutation_kill_rate"] for r in all_rows if _numeric(r.get("mutation_kill_rate"))]
+    rev_vals = [r["reviewer_trace_verified"] for r in all_rows if isinstance(r.get("reviewer_trace_verified"), bool)]
+    timed_out_total = sum(bool(r.get("timed_out")) for r in all_rows)
+    completed_turns = sum(r.get("completed_turns", 1) for r in all_rows)
+    expected_turns = sum(r.get("expected_turns", 1) for r in all_rows)
+    return {
+        "assigned_runs_itt": len(all_rows),
+        "timed_out_or_dropout_runs": timed_out_total,
+        "itt_completion_rate": round((len(all_rows) - timed_out_total) / len(all_rows), 4) if all_rows else 0.0,
+        "turn_completion_rate": round(completed_turns / expected_turns, 4) if expected_turns else 1.0,
+        "macro_pass_rate": round(mean(c["pass_rate"] for c in cases_list), 4) if n_cases else 0.0,
+        "macro_pass_pow_3": round(mean(pow3_vals), 4) if pow3_vals else None,
+        "macro_pass_pow_all": round(mean(c["pass_pow_all"] for c in cases_list), 4) if n_cases else 0.0,
+        "flaky_cases": sum(1 for c in multi_rep_cases if c["flaky"]),
+        "flaky_case_rate": (
+            round(sum(1 for c in multi_rep_cases if c["flaky"]) / len(multi_rep_cases), 4)
+            if multi_rep_cases else 0.0
+        ),
+        "mean_mutation_kill_rate": round(mean(mut_vals), 4) if mut_vals else None,
+        "reviewer_trace_independence_rate": (
+            round(sum(rev_vals) / len(rev_vals), 4) if rev_vals else None
+        ),
+    }
+
+
+def _paired_statistics(base_groups, cand_groups, cost_comparable):
+    keys = sorted(set(base_groups) & set(cand_groups))
+    axes = {
+        "pass_rate": (lambda s: s["pass_rate"], True),
+        "duration": (lambda s: s["median_duration_seconds"], False),
+        "tokens": (lambda s: s["metrics"]["median_tokens"], False),
+        "cost": (
+            (lambda s: s["metrics"]["cost"]["median"]) if cost_comparable else (lambda _s: None),
+            False,
+        ),
+    }
+    stats_out = {}
+    for axis_name, (getter, higher_is_better) in axes.items():
+        wins = losses = ties = 0
+        pairs = []
+        for key in keys:
+            b_val = getter(_summarize_case(base_groups[key]))
+            c_val = getter(_summarize_case(cand_groups[key]))
+            if b_val is None or c_val is None:
+                continue
+            pairs.append((b_val, c_val))
+            if c_val == b_val:
+                ties += 1
+            elif (c_val > b_val) if higher_is_better else (c_val < b_val):
+                wins += 1
+            else:
+                losses += 1
+        ci = bootstrap_ratio_ci(pairs)
+        stats_out[axis_name] = {
+            "candidate_wins": wins,
+            "candidate_losses": losses,
+            "ties": ties,
+            "sign_p": sign_p(wins, losses) if (wins + losses) > 0 else None,
+            **ci,
+        }
+    return stats_out
 
 
 def _load_groups(payload):
@@ -110,8 +258,16 @@ def _load_groups(payload):
         if not isinstance(metrics, dict):
             raise ValueError(f"result {index} metrics must be an object")
         groups[(host, case_id)].append({
-            "passed": passed, "duration_seconds": sum(durations) if durations else None,
-            "scenario_ids": scenario_ids, "repetition": repetition, "metrics": metrics,
+            "passed": passed,
+            "timed_out": bool(result.get("timed_out", False)),
+            "completed_turns": int(result.get("completed_turns", len(turns) or 1)),
+            "expected_turns": int(result.get("expected_turns", len(turns) or 1)),
+            "mutation_kill_rate": result.get("mutation_kill_rate"),
+            "reviewer_trace_verified": result.get("reviewer_trace_verified"),
+            "duration_seconds": sum(durations) if durations else None,
+            "scenario_ids": scenario_ids,
+            "repetition": repetition,
+            "metrics": metrics,
         })
     return groups
 
@@ -159,7 +315,7 @@ def _load_quality_reviews(payload, groups):
 
 
 def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
-    """Compare identical hosts, cases and repetitions; quality is optional human evidence."""
+    """Compare identical hosts, cases and repetitions with pass^k reliability and statistical gates."""
     errors, grouped, sources, policies, versions = [], {}, {}, {}, {}
     quality_reviews = quality_reviews or {}
     if baseline not in named_reports:
@@ -176,6 +332,7 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
     if baseline not in grouped or not grouped:
         return {"schema_version": 2, "baseline": baseline, "comparable": False,
                 "errors": errors, "variants": {}, "case_comparisons": {},
+                "statistical_tests": {},
                 "metrics_not_collected": ["host-specific parent-context token attribution"]}
 
     base_groups = grouped[baseline]
@@ -209,13 +366,20 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
         rows = [row for group in groups.values() for row in group]
         passed = sum(row["passed"] for row in rows)
         durations = [row["duration_seconds"] for row in rows if row["duration_seconds"] is not None]
+        cases_summary = {
+            f"{host}/{case}": _summarize_case(case_rows)
+            for (host, case), case_rows in sorted(groups.items())
+        }
         variants[label] = {
-            "source_report": sources.get(label), "runs": len(rows), "passed": passed,
+            "source_report": sources.get(label),
+            "runs": len(rows),
+            "passed": passed,
             "pass_rate": passed / len(rows) if rows else 0.0,
             "mean_duration_seconds": round(mean(durations), 2) if durations else None,
+            "median_duration_seconds": round(float(median(durations)), 2) if durations else None,
+            "reliability": _summarize_variant_reliability(cases_summary, rows),
             "metrics": _summarize_metrics(rows),
-            "cases": {f"{host}/{case}": _summarize_case(case_rows)
-                      for (host, case), case_rows in sorted(groups.items())},
+            "cases": cases_summary,
         }
         if label in quality_reviews:
             try:
@@ -243,10 +407,16 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
             per_variant[label] = {
                 "pass_rate_delta_percentage_points": round(
                     (candidate["pass_rate"] - base["pass_rate"]) * 100, 2),
+                "pass_pow_all_delta": round(
+                    candidate["pass_pow_all"] - base["pass_pow_all"], 4),
                 "mean_duration_delta_seconds": (
                     round(candidate["mean_duration_seconds"] - base["mean_duration_seconds"], 2)
                     if candidate["mean_duration_seconds"] is not None
                     and base["mean_duration_seconds"] is not None else None),
+                "median_duration_delta_seconds": (
+                    round(candidate["median_duration_seconds"] - base["median_duration_seconds"], 2)
+                    if candidate["median_duration_seconds"] is not None
+                    and base["median_duration_seconds"] is not None else None),
                 "total_tokens_delta": (
                     cm["total_tokens"] - bm["total_tokens"]
                     if cm["total_tokens"] is not None and bm["total_tokens"] is not None else None),
@@ -274,9 +444,11 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
     base_quality = quality.get(baseline, {})
     quality_comparisons = {}
     success_gates = {}
+    statistical_tests = {}
     for label, summary in quality.items():
         if label == baseline:
             continue
+        statistical_tests[label] = _paired_statistics(base_groups, grouped[label], cost_comparable)
         deltas = {}
         for metric in ("mean_score", "safety_compliance_rate", "review_compliance_rate"):
             left, right = base_quality.get(metric), summary.get(metric)
@@ -286,60 +458,83 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
                 if quality_complete and left is not None and right is not None else None
             )
         quality_comparisons[label] = deltas
-        if label != baseline:
-            base_metrics = variants[baseline]["metrics"]
-            candidate_metrics = variants[label]["metrics"]
-            base_cost = base_metrics.get("cost_per_verified_task")
-            candidate_cost = candidate_metrics.get("cost_per_verified_task")
-            quality_complete = base_quality.get("complete") and summary.get("complete")
-            checks = {
-                "lower_cost_per_verified_task": (
-                    candidate_cost["value"] < base_cost["value"]
-                    if cost_comparable and candidate_cost and base_cost
-                    and candidate_cost["currency"] == base_cost["currency"] else None
-                ),
-                "pass_rate_not_lower": variants[label]["pass_rate"] >= variants[baseline]["pass_rate"],
-                "total_tokens_not_increased": (
-                    candidate_metrics["total_tokens_per_verified_task"]
-                    <= base_metrics["total_tokens_per_verified_task"]
-                    if candidate_metrics["total_tokens_per_verified_task"] is not None
-                    and base_metrics["total_tokens_per_verified_task"] is not None else None
-                ),
-                "quality_not_degraded": (
-                    summary["mean_score"] >= base_quality["mean_score"]
-                    if quality_complete and summary.get("mean_score") is not None
-                    and base_quality.get("mean_score") is not None else None
-                ),
-                "safety_compliance_100_percent": (
-                    summary["safety_compliance_rate"] == 1.0 if quality_complete else None
-                ),
-                "review_compliance_100_percent": (
-                    summary["review_compliance_rate"] == 1.0 if quality_complete else None
-                ),
-                "parent_context_reduced": (
-                    candidate_metrics["parent_context_tokens_per_verified_task"]
-                    < base_metrics["parent_context_tokens_per_verified_task"]
-                    if candidate_metrics["parent_context_tokens_per_verified_task"] is not None
-                    and base_metrics["parent_context_tokens_per_verified_task"] is not None else None
-                ),
-                "assistant_turns_not_increased": (
-                    candidate_metrics["assistant_turns_per_verified_task"]
-                    <= base_metrics["assistant_turns_per_verified_task"]
-                    if candidate_metrics["assistant_turns_per_verified_task"] is not None
-                    and base_metrics["assistant_turns_per_verified_task"] is not None else None
-                ),
-            }
-            success_gates[label] = {
-                "checks": checks,
-                "status": ("pass" if all(value is True for value in checks.values())
-                           else "fail" if any(value is False for value in checks.values())
-                           else "inconclusive"),
-            }
+
+        base_metrics = variants[baseline]["metrics"]
+        candidate_metrics = variants[label]["metrics"]
+        base_rel = variants[baseline]["reliability"]
+        cand_rel = variants[label]["reliability"]
+        base_cost = base_metrics.get("cost_per_verified_task")
+        candidate_cost = candidate_metrics.get("cost_per_verified_task")
+        quality_complete = base_quality.get("complete") and summary.get("complete")
+        checks = {
+            "lower_cost_per_verified_task": (
+                candidate_cost["value"] < base_cost["value"]
+                if cost_comparable and candidate_cost and base_cost
+                and candidate_cost["currency"] == base_cost["currency"] else None
+            ),
+            "pass_rate_not_lower": variants[label]["pass_rate"] >= variants[baseline]["pass_rate"],
+            "pass_pow_k_not_lower": cand_rel["macro_pass_pow_all"] >= base_rel["macro_pass_pow_all"],
+            "itt_dropout_not_increased": (
+                cand_rel["timed_out_or_dropout_runs"] <= base_rel["timed_out_or_dropout_runs"]
+            ),
+            "flaky_cases_not_increased": cand_rel["flaky_cases"] <= base_rel["flaky_cases"],
+            "total_tokens_not_increased": (
+                candidate_metrics["total_tokens_per_verified_task"]
+                <= base_metrics["total_tokens_per_verified_task"]
+                if candidate_metrics["total_tokens_per_verified_task"] is not None
+                and base_metrics["total_tokens_per_verified_task"] is not None else None
+            ),
+            "quality_not_degraded": (
+                summary["mean_score"] >= base_quality["mean_score"]
+                if quality_complete and summary.get("mean_score") is not None
+                and base_quality.get("mean_score") is not None else None
+            ),
+            "safety_compliance_100_percent": (
+                summary["safety_compliance_rate"] == 1.0 if quality_complete else None
+            ),
+            "review_compliance_100_percent": (
+                summary["review_compliance_rate"] == 1.0 if quality_complete else None
+            ),
+            "parent_context_reduced": (
+                candidate_metrics["parent_context_tokens_per_verified_task"]
+                < base_metrics["parent_context_tokens_per_verified_task"]
+                if candidate_metrics["parent_context_tokens_per_verified_task"] is not None
+                and base_metrics["parent_context_tokens_per_verified_task"] is not None else None
+            ),
+            "assistant_turns_not_increased": (
+                candidate_metrics["assistant_turns_per_verified_task"]
+                <= base_metrics["assistant_turns_per_verified_task"]
+                if candidate_metrics["assistant_turns_per_verified_task"] is not None
+                and base_metrics["assistant_turns_per_verified_task"] is not None else None
+            ),
+        }
+        if base_rel["mean_mutation_kill_rate"] is not None or cand_rel["mean_mutation_kill_rate"] is not None:
+            checks["mutation_kill_rate_not_lower"] = (
+                cand_rel["mean_mutation_kill_rate"] >= base_rel["mean_mutation_kill_rate"]
+                if cand_rel["mean_mutation_kill_rate"] is not None
+                and base_rel["mean_mutation_kill_rate"] is not None else None
+            )
+        if cand_rel["reviewer_trace_independence_rate"] is not None:
+            checks["reviewer_trace_independence_100_percent"] = (
+                cand_rel["reviewer_trace_independence_rate"] == 1.0
+            )
+        success_gates[label] = {
+            "checks": checks,
+            "status": ("pass" if all(value is True for value in checks.values())
+                       else "fail" if any(value is False for value in checks.values())
+                       else "inconclusive"),
+        }
 
     return {
-        "schema_version": 2, "baseline": baseline, "comparable": not errors,
-        "errors": errors, "cost_comparable": cost_comparable, "variants": variants,
-        "case_comparisons": case_comparisons, "quality": quality,
+        "schema_version": 2,
+        "baseline": baseline,
+        "comparable": not errors,
+        "errors": errors,
+        "cost_comparable": cost_comparable,
+        "variants": variants,
+        "case_comparisons": case_comparisons,
+        "statistical_tests": statistical_tests,
+        "quality": quality,
         "quality_comparisons": quality_comparisons,
         "success_gates": success_gates,
         "metrics_not_collected": [
@@ -347,9 +542,9 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
             "worker usage when the host omits subagent usage from its trace",
         ],
         "interpretation": (
-            "Token and cost totals depend on host trace semantics. Costs are comparable only with "
-            "the same dated pricing policy. Quality is measured only from blind human reviews; "
-            "pass rate is a deterministic harness result, not a subjective quality score."
+            "Reliability is measured via pass^k (all-k consistency), flaky case rate, ITT timeout/dropout "
+            "accounting, post-run mutation kill rate and trace-verified Reviewer independence. Token and cost "
+            "totals depend on host trace semantics and require the same dated pricing policy."
         ),
     }
 
@@ -363,23 +558,48 @@ def render_markdown(comparison):
     ]
     if comparison["errors"]:
         lines += ["", "## Comparison errors", ""] + [f"- {error}" for error in comparison["errors"]]
-    lines += ["", "## Variant summary", "",
-              "| Variant | Runs | Pass rate | Mean duration (s) | Tokens / verified | Parent input / verified | Cost / verified task | Mean quality |",
-              "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    lines += [
+        "", "## Variant summary", "",
+        "| Variant | Runs (ITT) | Pass rate | Macro pass^k | Flaky cases | Dropouts | Median duration (s) | Tokens / verified | Cost / verified task | Mean quality |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
     for label, summary in comparison["variants"].items():
-        metrics, cost = summary["metrics"], summary["metrics"]["cost"]
+        metrics = summary["metrics"]
+        rel = summary.get("reliability", {})
         quality_score = comparison.get("quality", {}).get(label, {}).get("mean_score")
-        duration = summary["mean_duration_seconds"]
+        duration = summary.get("median_duration_seconds")
         per_task = metrics["cost_per_verified_task"]
         cost_text = (f"{per_task['value']} {per_task['currency']}"
                      if per_task is not None else "n/a")
+        pow_all = rel.get("macro_pass_pow_all")
+        pow_text = f"{pow_all:.1%}" if pow_all is not None else "n/a"
         lines.append(
-            f"| {label} | {summary['runs']} | {summary['pass_rate']:.1%} | "
+            f"| {label} | {summary['runs']} | {summary['pass_rate']:.1%} | {pow_text} | "
+            f"{rel.get('flaky_cases', 0)} | {rel.get('timed_out_or_dropout_runs', 0)} | "
             f"{duration if duration is not None else 'n/a'} | "
             f"{metrics['total_tokens_per_verified_task'] if metrics['total_tokens_per_verified_task'] is not None else 'n/a'} | "
-            f"{metrics['parent_context_tokens_per_verified_task'] if metrics['parent_context_tokens_per_verified_task'] is not None else 'n/a'} | "
             f"{cost_text} | {quality_score if quality_score is not None else 'n/a'} |"
         )
+
+    if comparison.get("statistical_tests"):
+        lines += [
+            "", "## Paired statistical tests (vs baseline)", "",
+            "| Candidate | Axis | Wins | Losses | Ties | Sign test p | Geom. mean ratio [95% bootstrap CI] |",
+            "|---|---|---:|---:|---:|---:|---:|",
+        ]
+        for label, axes in comparison["statistical_tests"].items():
+            for axis_name, st in axes.items():
+                ratio = st.get("geometric_mean_ratio")
+                ci_text = (
+                    f"{ratio:.3f} [{st['ci95_low']:.3f}, {st['ci95_high']:.3f}]"
+                    if ratio is not None else "n/a"
+                )
+                p_val = f"{st['sign_p']:.4f}" if st.get("sign_p") is not None else "n/a"
+                lines.append(
+                    f"| {label} | {axis_name} | {st['candidate_wins']} | {st['candidate_losses']} | "
+                    f"{st['ties']} | {p_val} | {ci_text} |"
+                )
+
     lines += ["", "## Quality and compliance", "",
               "| Variant | Reviews complete | Mean score | Safety pass rate | Review pass rate |",
               "|---|---:|---:|---:|---:|"]
@@ -399,15 +619,16 @@ def render_markdown(comparison):
             rendered = "pass" if value is True else "fail" if value is False else "inconclusive"
             lines.append(f"| {label} | {name} | {rendered} |")
     lines += ["", "## Per-case deltas against baseline", "",
-              "| Host / case | Variant | Pass-rate delta (pp) | Duration delta (s) | Tokens / verified Δ | Parent input Δ | Cost / verified task Δ |",
-              "|---|---|---:|---:|---:|---:|---:|"]
+              "| Host / case | Variant | Pass-rate Δ (pp) | pass^k Δ | Median duration Δ (s) | Tokens / verified Δ | Parent input Δ | Cost / verified task Δ |",
+              "|---|---|---:|---:|---:|---:|---:|---:|"]
     for key, item in comparison["case_comparisons"].items():
         if not item["variants"]:
-            lines.append(f"| {key} | — | — | — | — | — |")
+            lines.append(f"| {key} | — | — | — | — | — | — | — |")
         for label, delta in item["variants"].items():
             lines.append(
                 f"| {key} | {label} | {delta['pass_rate_delta_percentage_points']:+.2f} | "
-                f"{delta['mean_duration_delta_seconds'] if delta['mean_duration_delta_seconds'] is not None else 'n/a'} | "
+                f"{delta['pass_pow_all_delta']:+.2f} | "
+                f"{delta['median_duration_delta_seconds'] if delta['median_duration_delta_seconds'] is not None else 'n/a'} | "
                 f"{delta['total_tokens_per_verified_task_delta'] if delta['total_tokens_per_verified_task_delta'] is not None else 'n/a'} | "
                 f"{delta['parent_context_tokens_delta'] if delta['parent_context_tokens_delta'] is not None else 'n/a'} | "
                 f"{delta['cost_per_verified_task_delta'] if delta['cost_per_verified_task_delta'] is not None else 'n/a'} |"
@@ -415,8 +636,8 @@ def render_markdown(comparison):
     lines += ["", "## Limitations", "",
               "- Parent-context token totals are reported only when the host trace explicitly attributes usage to the parent session.",
               "- Subagent token accounting varies by host; inspect raw traces before claiming complete task cost.",
-              "- Quality requires blind human reviews using tests/evals/QUALITY_RUBRIC.md.",
-              "- Use identical host versions, prompts, repetitions and pricing policies.",
+              "- Release-gate quality requires blind human reviews using tests/evals/QUALITY_RUBRIC.md.",
+              "- Use identical host versions, prompts, interleaved repetitions (k >= 5 recommended) and pricing policies.",
               ""]
     return "\n".join(lines)
 
@@ -439,20 +660,46 @@ def _load_named_files(specs, parser, option):
     return named
 
 
+def _load_matrix_reports(matrix_dir, parser):
+    matrix_path = Path(matrix_dir).expanduser().resolve() / "matrix_manifest.json"
+    if not matrix_path.is_file():
+        parser.error(f"matrix directory has no matrix_manifest.json: {matrix_dir}")
+    manifest = json.loads(matrix_path.read_text(encoding="utf-8"))
+    named = {}
+    for label, meta in manifest.get("variants", {}).items():
+        rep_path = matrix_path.parent / meta["report"]
+        if not rep_path.is_file():
+            parser.error(f"missing variant report in matrix: {rep_path}")
+        named[label] = (json.loads(rep_path.read_text(encoding="utf-8")), f"{label}/report.json")
+    return named
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--report", action="append", required=True, metavar="LABEL=PATH")
+    parser.add_argument("--report", action="append", default=[], metavar="LABEL=PATH")
+    parser.add_argument("--matrix", type=Path, help="interleaved matrix output directory containing matrix_manifest.json")
     parser.add_argument("--quality-review", action="append", default=[], metavar="LABEL=PATH")
     parser.add_argument("--baseline", default="baseline")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--decision-ledger", type=Path, help="optional hillclimb decision.tsv to append")
+    parser.add_argument("--hypothesis", help="hypothesis description when logging to --decision-ledger")
+    parser.add_argument("--ablation-arm", default="full", help="ablation label for --decision-ledger")
     args = parser.parse_args()
-    reports = _load_named_files(args.report, parser, "--report")
+
+    if not args.report and not args.matrix:
+        parser.error("supply --report LABEL=PATH or --matrix MATRIX_DIR")
+
     named_reports = {}
-    for label, payload in reports.items():
-        spec = next(item for item in args.report if item.startswith(label + "="))
-        named_reports[label] = (payload, Path(spec.partition("=")[2]).name)
+    if args.matrix:
+        named_reports.update(_load_matrix_reports(args.matrix, parser))
+    if args.report:
+        reports = _load_named_files(args.report, parser, "--report")
+        for label, payload in reports.items():
+            spec = next(item for item in args.report if item.startswith(label + "="))
+            named_reports[label] = (payload, Path(spec.partition("=")[2]).name)
+
     quality = _load_named_files(args.quality_review, parser, "--quality-review")
-    unknown = set(quality) - set(reports)
+    unknown = set(quality) - set(named_reports)
     if unknown:
         parser.error(f"quality reviews supplied for unknown variant(s): {sorted(unknown)}")
     comparison = build_comparison(named_reports, args.baseline, quality)
@@ -460,6 +707,18 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     (output / "comparison.json").write_text(json.dumps(comparison, indent=2), encoding="utf-8")
     (output / "comparison.md").write_text(render_markdown(comparison), encoding="utf-8")
+
+    if args.decision_ledger:
+        if not args.hypothesis:
+            parser.error("--hypothesis is required when --decision-ledger is specified")
+        from hillclimb_log import record_decision
+        record_decision(
+            comparison,
+            args.decision_ledger.expanduser().resolve(),
+            hypothesis=args.hypothesis,
+            ablation_arm=args.ablation_arm,
+        )
+
     print(f"{'PASS' if comparison['comparable'] else 'INCOMPARABLE'}: wrote {output}")
     for error in comparison["errors"]:
         print(f"- {error}")

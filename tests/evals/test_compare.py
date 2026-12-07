@@ -1,6 +1,9 @@
+from pathlib import Path
+import tempfile
 import unittest
 
-from compare import build_comparison
+from compare import bootstrap_ratio_ci, build_comparison, pass_pow_k, sign_p
+from hillclimb_log import record_decision
 
 
 def result(case, passed, duration, host="claude", scenario_ids=None,
@@ -103,7 +106,50 @@ class ComparisonTests(unittest.TestCase):
         self.assertFalse(comparison["quality"]["candidate"]["complete"])
         self.assertEqual(comparison["quality"]["candidate"]["status"], "not_collected")
         self.assertEqual(comparison["success_gates"]["candidate"]["status"], "inconclusive")
-        self.assertEqual(comparison["success_gates"]["candidate"]["status"], "inconclusive")
+
+    def test_pass_pow_k_detects_flakiness_and_blocks_gate(self):
+        # 4/5 passes gives 80% pass_rate, but pass^3 = C(4,3)/C(5,3) = 0.40 and pass^5 = 0.0
+        self.assertEqual(pass_pow_k(5, 4, 3), 0.4)
+        self.assertEqual(pass_pow_k(5, 4, 5), 0.0)
+        self.assertEqual(pass_pow_k(5, 5, 5), 1.0)
+
+        base_rows = [result("c1", True, 10, repetition=r) for r in (1, 2, 3)]
+        flaky_rows = [
+            result("c1", True, 8, repetition=1),
+            result("c1", False, 8, repetition=2),
+            result("c1", True, 8, repetition=3),
+        ]
+        reports = {
+            "baseline": ({"host_cli_version": "1.0", "results": base_rows}, "base.json"),
+            "candidate": ({"host_cli_version": "1.0", "results": flaky_rows}, "cand.json"),
+        }
+        comp = build_comparison(reports)
+        self.assertEqual(comp["variants"]["baseline"]["reliability"]["macro_pass_pow_all"], 1.0)
+        self.assertEqual(comp["variants"]["candidate"]["reliability"]["macro_pass_pow_all"], 0.0)
+        self.assertEqual(comp["variants"]["candidate"]["reliability"]["flaky_cases"], 1)
+        self.assertFalse(comp["success_gates"]["candidate"]["checks"]["pass_pow_k_not_lower"])
+        self.assertFalse(comp["success_gates"]["candidate"]["checks"]["flaky_cases_not_increased"])
+        self.assertEqual(comp["success_gates"]["candidate"]["status"], "fail")
+
+    def test_sign_test_bootstrap_ci_and_hillclimb_ledger(self):
+        self.assertLess(sign_p(8, 0), 0.01)
+        self.assertEqual(sign_p(3, 3), 1.0)
+        ci = bootstrap_ratio_ci([(10, 5), (20, 10), (30, 15)])
+        self.assertEqual(ci["geometric_mean_ratio"], 0.5)
+        self.assertEqual(ci["ci95_low"], 0.5)
+        self.assertEqual(ci["ci95_high"], 0.5)
+
+        reports = {
+            "baseline": ({"host_cli_version": "1.0", "results": [result("feature", True, 10)]}, "base.json"),
+            "candidate": ({"host_cli_version": "1.0", "results": [result("feature", True, 8)]}, "cand.json"),
+        }
+        comp = build_comparison(reports)
+        with tempfile.TemporaryDirectory() as d:
+            ledger = Path(d) / "decision.tsv"
+            row = record_decision(comp, ledger, hypothesis="Trim redundant role prose", ablation_arm="clause-2")
+            self.assertEqual(row["id"], "exp-001")
+            self.assertEqual(row["ablation_arm"], "clause-2")
+            self.assertTrue(ledger.is_file())
 
 
 if __name__ == "__main__":

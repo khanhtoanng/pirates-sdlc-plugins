@@ -5,7 +5,10 @@ import tempfile
 import unittest
 
 from grade import ARTIFACTS, STAGE_ARTIFACTS, grade, snapshot, ROUTES
-from run import answer_text, load_model_routing_policy
+from run import answer_text, load_model_routing_policy, run_selftest
+from test_blind_eval import BlindEvalTests  # noqa: F401 - included in CI unittest discovery via test_grade.py
+from test_forensics import ForensicsTests  # noqa: F401 - included in CI unittest discovery via test_grade.py
+from test_mutation import MutationAndRunnerTests  # noqa: F401 - included in CI unittest discovery via test_grade.py
 
 
 class GateTests(unittest.TestCase):
@@ -153,6 +156,9 @@ class GateTests(unittest.TestCase):
         self.assertIsNone(load_model_routing_policy(None))
         with tempfile.TemporaryDirectory() as directory:
             self.assertIsNone(load_model_routing_policy(Path(directory)))
+
+    def test_pre_spend_selftest_passes(self):
+        self.assertEqual(run_selftest(quiet=True), [])
 
 
 if __name__ == "__main__":

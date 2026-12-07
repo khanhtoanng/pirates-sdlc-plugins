@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from fixtures import FIXTURES, PROBE_SCRIPTS
+
 HERE = Path(__file__).resolve().parent
 SCENARIOS = HERE / "scenarios.json"
 HOST_CASES = HERE / "host_cases.json"
@@ -92,6 +94,9 @@ def validate_contracts(scenario_doc, host_doc):
             errors.append(f"duplicate host case id: {case_id}")
         else:
             case_ids.add(case_id)
+        fixture_name = case.get("fixture")
+        if fixture_name is not None and fixture_name not in FIXTURES:
+            errors.append(f"{case_id or index}: unknown fixture {fixture_name!r}")
         turns = case.get("turns")
         if not isinstance(turns, list) or not turns:
             errors.append(f"{case_id or index}: turns must be a non-empty list")
@@ -99,6 +104,13 @@ def validate_contracts(scenario_doc, host_doc):
             for turn_index, turn in enumerate(turns):
                 if not isinstance(turn, dict) or not isinstance(turn.get("prompt"), str) or not turn["prompt"].strip():
                     errors.append(f"{case_id or index}: turn {turn_index + 1} has no prompt")
+                    continue
+                probe_name = turn.get("probe")
+                if probe_name is not None and probe_name not in PROBE_SCRIPTS:
+                    errors.append(f"{case_id or index}: turn {turn_index + 1} unknown probe {probe_name!r}")
+                for extra_probe in turn.get("probes", []):
+                    if extra_probe not in PROBE_SCRIPTS:
+                        errors.append(f"{case_id or index}: turn {turn_index + 1} unknown probe {extra_probe!r}")
         scenario_ids = case.get("scenario_ids")
         if not isinstance(scenario_ids, list) or not scenario_ids:
             errors.append(f"{case_id or index}: scenario_ids must be a non-empty list")
