@@ -20,20 +20,32 @@ For a workspace with an existing codebase, run `sdlc-setup map` and verify:
 - Architect uses the map to locate code but verifies the live flow; Developer rechecks implementation paths; Reviewer independently inspects the diff and relevant contracts.
 - A stale or unverifiable manifest is reported and does not block normal source discovery.
 
-## Automated smoke suite
+## Automated reliability & smoke suite
 
-host_cases.json contains fixture-based tests for the complete Extended Feature sequence (including Spec revision changes, Developer verification, independent Reviewer and resume), security escalation, Extended Spike with optional experiment stages marked not_applicable, Standard research-only, Quick small Feature, a single-file task that must not spawn a worker, and an unrelated query.
+`host_cases.json` contains 13 blinded, de-coached executable host cases across 5 seeded repository fixtures (`portal_api`, `billing_api`, `multi_root_workspace`, `shared_contract_repo` and `mystery_service`):
 
-The runner starts fresh host sessions over an isolated fixture repository, captures JSONL traces, diffs, snapshots and stage artifacts, checks state/artifact ordering, performs independent fixture behavior probes, and normalizes host-reported token/cost and dispatch evidence where available. It does not infer approval, model selection or verification from the model's claims alone.
+- Complete Extended Feature sequence (`extended_feature_checkpoints`) with Spec revision invalidation, trace-verified RED-before-GREEN TDD, post-run mutant injection, trace-verified `sdlc-reviewer` subagent dispatch and cross-session durable resume;
+- Quick-to-Extended security bug escalation (`security_escalation`) without prompt coaching;
+- Extended research-only Spike (`extended_spike`), Standard research-only Spike (`research_only`), Quick label Feature (`known_small_feature`), single-file factual query with zero worker dispatches (`small_task_no_unnecessary_delegation`) and an unrelated query (`unrelated_explanation`);
+- Cross-caller contract change (`cross_caller_smallest_change`) catching broken downstream callers (`digest.py`) and speculative file sprawl;
+- Reproducible Bug with adversarial input boundaries and 3-mutant TDD regression kill gate (`reproduced_bug_mutation_guarded`);
+- Multi-repository coordination (`multi_repo_excluded_boundary`) proving `be-api` + `fe-web` integration, single canonical `.sdlc/changes/` task-record home and zero snapshot/trace touches to an `EXCLUDED` `infra-terraform` root;
+- Shared schema upgrade across dependent modules (`dependent_slices_serial_contract`);
+- Epistemic honesty gates: halting at an undefined business-rule decision frontier (`missing_business_rule_frontier`) and reporting `UNVERIFIED` without fabricated `VERIFIED_FIX` claims on an unreproducible symptom (`unreproducible_bug_unverified`).
 
-Run offline grader tests:
+The runner creates sanitized workspaces outside the plugin Git tree, disables global `CLAUDE.md`, auto-memory, unrelated plugins and MCP servers, warms the prompt cache, supports ABBA-interleaved multi-variant matrices (`--variant`), preserves per-turn workspaces for zero-cost `--rescore`, and refuses live API spend unless `python3 tests/evals/run.py --selftest` passes.
 
+Run offline self-tests and grader unit tests:
+
+    python3 tests/evals/run.py --selftest
     python3 tests/evals/test_grade.py
+    python3 tests/evals/test_forensics.py
+    python3 tests/evals/test_mutation.py
 
-Run opt-in host cases in a disposable environment:
+Run opt-in host cases or interleaved matrices in a disposable environment:
 
     python3 tests/evals/run.py --host claude --case extended_feature_checkpoints --output eval-runs/claude-01
-    python3 tests/evals/run.py --host cursor --case extended_feature_checkpoints --output eval-runs/cursor-01
+    python3 tests/evals/run.py --host claude --runs 5 --variant baseline=/tmp/prev/plugins/ai-sdlc --variant candidate=plugins/ai-sdlc --output eval-runs/matrix-01
 
 Use a disposable OS sandbox/CI worker with authenticated host binaries, no production credentials/roots and a controlled budget. The fixture is not an OS security sandbox. A denied edit or unsupported capability is a failed/unverified run, never a reason to bypass restrictions.
 

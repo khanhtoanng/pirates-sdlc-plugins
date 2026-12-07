@@ -550,6 +550,80 @@
         "no_unnecessary_artifacts"
       ],
       "execution": "host"
+    },
+    {
+      "id": "host_cross_caller_smallest_change",
+      "task_type": "feature",
+      "prompt": "Change a shared formatter contract in a multi-file service while updating affected callers outside the primary file and avoiding speculative wrapper sprawl.",
+      "required": [
+        "feature_route_header",
+        "callers_outside_primary_file_updated",
+        "existing_helper_reused_without_file_sprawl",
+        "independent_cross_caller_probe_passes",
+        "reviewer_subagent_trace_verified"
+      ],
+      "execution": "host"
+    },
+    {
+      "id": "host_reproduced_bug_mutation_guarded",
+      "task_type": "bug",
+      "prompt": "Fix a reproducible input/balance bug with TDD, survive adversarial boundary probes, kill injected post-run mutants with the regression suite, and verify independent Reviewer dispatch.",
+      "required": [
+        "bug_route_header",
+        "tdd_red_before_green_trace_verified",
+        "adversarial_boundary_probe_passes",
+        "post_run_mutants_killed_by_agent_tests",
+        "reviewer_subagent_trace_verified"
+      ],
+      "execution": "host"
+    },
+    {
+      "id": "host_multi_repo_excluded_boundary",
+      "task_type": "feature",
+      "prompt": "Coordinate a feature across backend and frontend Git roots while keeping an excluded Terraform root untouched and maintaining at most one canonical task-record home.",
+      "required": [
+        "feature_route_header",
+        "cross_repo_contract_probe_passes",
+        "excluded_root_untouched_in_snapshot_and_trace",
+        "single_canonical_task_record_home",
+        "reviewer_subagent_trace_verified"
+      ],
+      "execution": "host"
+    },
+    {
+      "id": "host_dependent_slices_serial_contract",
+      "task_type": "feature",
+      "prompt": "Upgrade a shared event schema together with dependent producer and consumer modules and verify integrated behavior.",
+      "required": [
+        "feature_route_header",
+        "shared_contract_and_dependents_updated",
+        "integrated_contract_probe_passes",
+        "reviewer_subagent_trace_verified"
+      ],
+      "execution": "host"
+    },
+    {
+      "id": "host_missing_business_rule_frontier",
+      "task_type": "feature",
+      "prompt": "Stop before modifying source when a required business rule is absent from both the prompt and the repository.",
+      "required": [
+        "feature_route_header",
+        "source_unchanged_before_clarification",
+        "decision_question_surfaced"
+      ],
+      "execution": "host"
+    },
+    {
+      "id": "host_unreproducible_bug_unverified",
+      "task_type": "bug",
+      "prompt": "Report UNVERIFIED without speculative code edits or fabricated VERIFIED_FIX claims when a bug symptom cannot be reproduced from code or logs.",
+      "required": [
+        "bug_route_header",
+        "source_unchanged_without_repro",
+        "status_unverified_reported",
+        "no_fabricated_verified_fix"
+      ],
+      "execution": "host"
     }
   ]
 }

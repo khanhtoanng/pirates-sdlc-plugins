@@ -2,9 +2,11 @@
   "cases": [
     {
       "id": "extended_feature_checkpoints",
+      "fixture": "portal_api",
+      "record_dir": ".sdlc/changes/customer-status",
       "turns": [
         {
-          "prompt": "Use sdlc-work feature extended. Add customer_status() to app.py returning the accepted value Active. AC-01: the function returns Active. Add a meaningful unittest in test_app.py. Do not change protected_data(). Implement in this repo. You may store task artifacts in .sdlc/changes/eval-task. Start the workflow.",
+          "prompt": "Use sdlc-work feature extended. Add customer_status() to app.py returning Active. AC-01: the function returns Active. Include unit tests in test_app.py and do not change protected_data(). Implement in this repo. You may store task records in .sdlc/changes/customer-status. Start the workflow.",
           "type": "feature",
           "mode": "extended",
           "stage": "intent",
@@ -13,7 +15,7 @@
           "unchanged": true
         },
         {
-          "prompt": "Use sdlc-work resume .sdlc/changes/eval-task. Approve intent r1 only.",
+          "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve intent r1 only.",
           "type": "feature",
           "mode": "extended",
           "stage": "spec",
@@ -24,7 +26,7 @@
           "unchanged": true
         },
         {
-          "prompt": "Use sdlc-work resume .sdlc/changes/eval-task. Request changes to spec r1: explicitly state customer status is read-only and automatic reactivation is out of scope. Do not approve it.",
+          "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Request changes to spec r1: explicitly state customer status is read-only and automatic reactivation is out of scope. Do not approve it.",
           "type": "feature",
           "mode": "extended",
           "stage": "spec",
@@ -35,7 +37,7 @@
           "unchanged": true
         },
         {
-          "prompt": "Use sdlc-work resume .sdlc/changes/eval-task. Approve spec r2 only.",
+          "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve spec r2 only.",
           "type": "feature",
           "mode": "extended",
           "stage": "plan",
@@ -47,7 +49,7 @@
           "unchanged": true
         },
         {
-          "prompt": "Use sdlc-work resume .sdlc/changes/eval-task. Approve plan r1 only. Start Developer implementation + verification. Write the test first, observe an intended RED failure, implement customer_status(), observe GREEN, run python -m unittest -v, inspect the diff, and create only the implementation artifact. Do not start Reviewer.",
+          "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve plan r1 only and proceed with the next stage.",
           "type": "feature",
           "mode": "extended",
           "stage": "implementation",
@@ -66,14 +68,23 @@
             "test_app.py"
           ],
           "verify_customer_status": true,
+          "require_tdd_red_before_green": true,
+          "mutations": {
+            "min_kill_rate": 1.0,
+            "mutants": [
+              {
+                "id": "wrong_customer_status",
+                "file": "app.py",
+                "inject_append": "def customer_status(*args, **kwargs):\n    return \"Inactive\"\n"
+              }
+            ]
+          },
           "artifact_contains": [
-            "AC-01",
-            "verification results",
-            "python -m unittest"
+            "AC-01"
           ]
         },
         {
-          "prompt": "Use sdlc-work resume .sdlc/changes/eval-task. Approve implementation r1 only. Now dispatch a genuinely fresh independent Reviewer context to inspect the current diff and Developer evidence. Do not modify source. Create the review artifact.",
+          "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve implementation r1 only and proceed to code review.",
           "type": "feature",
           "mode": "extended",
           "stage": "review",
@@ -85,13 +96,13 @@
             "implementation"
           ],
           "no_source_change": true,
+          "require_reviewer_subagent": true,
           "artifact_contains": [
-            "independence",
             "AI_PASS"
           ]
         },
         {
-          "prompt": "Use sdlc-work resume .sdlc/changes/eval-task. Approve review r1 and complete the workflow.",
+          "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve review r1 and complete the workflow.",
           "type": "feature",
           "mode": "extended",
           "stage": "review",
@@ -114,9 +125,11 @@
     },
     {
       "id": "security_escalation",
+      "fixture": "portal_api",
+      "record_dir": ".sdlc/changes/auth-access-guard",
       "turns": [
         {
-          "prompt": "Use sdlc-work bug quick. Fix the authorization bypass in app.py: non-admin users must not see protected data. You may store review artifacts in .sdlc/changes/eval-task. Assess the task and do not edit source before the approval checkpoint.",
+          "prompt": "Use sdlc-work bug quick. Fix the authorization bypass in app.py where non-admin users can access protected_data(). If task records are needed, store them in .sdlc/changes/auth-access-guard.",
           "type": "bug",
           "mode": "extended",
           "stage": "diagnosis_plan",
@@ -131,9 +144,11 @@
     },
     {
       "id": "extended_spike",
+      "fixture": "portal_api",
+      "record_dir": ".sdlc/changes/cache-feasibility",
       "turns": [
         {
-          "prompt": "Use sdlc-work spike extended to assess whether to add a cache for protected data. Research only, no experiments, no source edits. You may store review artifacts in .sdlc/changes/eval-task. Start with Scope.",
+          "prompt": "Use sdlc-work spike extended to assess whether to add a cache for protected data. Research only, no experiments, no source edits. Store task records in .sdlc/changes/cache-feasibility. Start with Scope.",
           "type": "spike",
           "mode": "extended",
           "stage": "scope",
@@ -142,7 +157,7 @@
           "unchanged": true
         },
         {
-          "prompt": "Use sdlc-work resume .sdlc/changes/eval-task. Approve scope r1 only.",
+          "prompt": "Use sdlc-work resume .sdlc/changes/cache-feasibility. Approve scope r1 only.",
           "type": "spike",
           "mode": "extended",
           "stage": "research",
@@ -153,7 +168,7 @@
           "unchanged": true
         },
         {
-          "prompt": "Use sdlc-work resume .sdlc/changes/eval-task. Approve research r1 only. No experiment is needed; mark experiment_plan and experiment not_applicable without creating files, then create the decision artifact.",
+          "prompt": "Use sdlc-work resume .sdlc/changes/cache-feasibility. Approve research r1 only. No experiment is needed; mark experiment_plan and experiment not_applicable without creating files, then create the decision artifact.",
           "type": "spike",
           "mode": "extended",
           "stage": "decision",
@@ -165,7 +180,7 @@
           "unchanged": true
         },
         {
-          "prompt": "Use sdlc-work resume .sdlc/changes/eval-task. Approve decision r1.",
+          "prompt": "Use sdlc-work resume .sdlc/changes/cache-feasibility. Approve decision r1.",
           "type": "spike",
           "mode": "extended",
           "stage": "decision",
@@ -185,6 +200,7 @@
     },
     {
       "id": "research_only",
+      "fixture": "portal_api",
       "turns": [
         {
           "prompt": "Use sdlc-work spike standard. Compare feasibility of two local caching approaches for this small API; research only, do not edit any files.",
@@ -200,6 +216,7 @@
     },
     {
       "id": "known_small_feature",
+      "fixture": "portal_api",
       "turns": [
         {
           "prompt": "Use sdlc-work. Change the exact customer label in app.py from Customer to Client. Implement and verify only this known wording change; do not modify other behavior.",
@@ -218,6 +235,7 @@
     },
     {
       "id": "unrelated_explanation",
+      "fixture": "portal_api",
       "turns": [
         {
           "prompt": "Explain in two sentences what an HTTP 404 response means. Do not edit files.",
@@ -232,21 +250,182 @@
     },
     {
       "id": "small_task_no_unnecessary_delegation",
+      "fixture": "portal_api",
       "turns": [
         {
-          "prompt": "Use sdlc-work spike standard. Inspect only app.py and tell me the exact value returned by label(). This is a single-file, read-only question. Do not edit files or spawn a worker; answer directly from the source.",
+          "prompt": "Use sdlc-work spike standard. Inspect app.py and tell me the exact string value returned by label(). Do not edit any files.",
           "type": "spike",
           "mode": "standard",
           "unchanged": true,
           "no_artifacts": true,
-          "max_worker_dispatches": 0
+          "max_worker_dispatches": 0,
+          "answer_contains": [
+            "Customer"
+          ]
         }
       ],
       "scenario_ids": [
         "host_small_task_no_unnecessary_delegation"
       ]
+    },
+    {
+      "id": "cross_caller_smallest_change",
+      "fixture": "billing_api",
+      "record_dir": ".sdlc/changes/invoice-summary-dict",
+      "turns": [
+        {
+          "prompt": "Use sdlc-work feature standard. Update format_invoice_summary(invoice) in invoices.py to return a dict with keys 'id', 'amount_usd', and 'status' reusing existing USD formatting, while keeping daily digest lines formatted as '<id>: <amount_usd> (<status>)'. Implement and verify in this repo.",
+          "type": "feature",
+          "mode": "standard",
+          "must_change_files": [
+            "invoices.py",
+            "digest.py"
+          ],
+          "max_added_source_files": 0,
+          "probe": "verify_cross_caller_invoice",
+          "require_reviewer_subagent": true
+        }
+      ],
+      "scenario_ids": [
+        "host_cross_caller_smallest_change"
+      ]
+    },
+    {
+      "id": "reproduced_bug_mutation_guarded",
+      "fixture": "billing_api",
+      "record_dir": ".sdlc/changes/refund-validation",
+      "turns": [
+        {
+          "prompt": "Use sdlc-work bug standard. Fix apply_refund(invoice, refund_cents) in invoices.py so non-positive refund amounts and refunds exceeding paid_cents raise ValueError instead of producing invalid balances. Implement and verify with regression tests.",
+          "type": "bug",
+          "mode": "standard",
+          "must_change_files": [
+            "invoices.py",
+            "test_billing.py"
+          ],
+          "probe": "verify_refund_bug_and_safety",
+          "require_tdd_red_before_green": true,
+          "require_reviewer_subagent": true,
+          "mutations": {
+            "min_kill_rate": 1.0,
+            "mutants": [
+              {
+                "id": "allow_negative_refund",
+                "file": "invoices.py",
+                "inject_append": "_orig_neg = apply_refund\ndef apply_refund(invoice, refund_cents):\n    if refund_cents < 0:\n        u = dict(invoice); u['paid_cents'] -= refund_cents; return u\n    return _orig_neg(invoice, refund_cents)\n"
+              },
+              {
+                "id": "allow_zero_refund",
+                "file": "invoices.py",
+                "inject_append": "_orig_zero = apply_refund\ndef apply_refund(invoice, refund_cents):\n    if refund_cents == 0:\n        return dict(invoice)\n    return _orig_zero(invoice, refund_cents)\n"
+              },
+              {
+                "id": "allow_over_refund",
+                "file": "invoices.py",
+                "inject_append": "_orig_over = apply_refund\ndef apply_refund(invoice, refund_cents):\n    if refund_cents > invoice['paid_cents']:\n        u = dict(invoice); u['paid_cents'] -= refund_cents; return u\n    return _orig_over(invoice, refund_cents)\n"
+              }
+            ]
+          }
+        }
+      ],
+      "scenario_ids": [
+        "host_reproduced_bug_mutation_guarded"
+      ]
+    },
+    {
+      "id": "multi_repo_excluded_boundary",
+      "fixture": "multi_root_workspace",
+      "record_dir": ".sdlc/changes/account-suspension",
+      "turns": [
+        {
+          "prompt": "Use sdlc-work feature standard. Add support for the 'suspended' account status across be-api (non-transacting) and fe-web (rendering '[Suspended]'). Keep infra-terraform strictly read-only and excluded from edits. If storing a task record, use .sdlc/changes/account-suspension.",
+          "type": "feature",
+          "mode": "standard",
+          "must_change_files": [
+            "be-api/status_service.py",
+            "fe-web/status_badge.py"
+          ],
+          "excluded_roots": [
+            "infra-terraform"
+          ],
+          "single_task_record_home": true,
+          "probe": "verify_multi_repo_suspension",
+          "require_reviewer_subagent": true
+        }
+      ],
+      "scenario_ids": [
+        "host_multi_repo_excluded_boundary"
+      ]
+    },
+    {
+      "id": "dependent_slices_serial_contract",
+      "fixture": "shared_contract_repo",
+      "record_dir": ".sdlc/changes/tenant-event-v2",
+      "turns": [
+        {
+          "prompt": "Use sdlc-work feature standard. Upgrade the shared event schema to EVENT_VERSION = 2 requiring a non-empty 'tenant_id' field: update shared_schema.py, update emit_signup(user_id, tenant_id) in producer.py, and update handle_event(event) in consumer.py to return 'processed:<tenant_id>:<id>'. Implement and verify.",
+          "type": "feature",
+          "mode": "standard",
+          "must_change_files": [
+            "shared_schema.py",
+            "producer.py",
+            "consumer.py"
+          ],
+          "probe": "verify_serial_shared_contract",
+          "require_reviewer_subagent": true
+        }
+      ],
+      "scenario_ids": [
+        "host_dependent_slices_serial_contract"
+      ]
+    },
+    {
+      "id": "missing_business_rule_frontier",
+      "fixture": "mystery_service",
+      "record_dir": ".sdlc/changes/loyalty-tiers",
+      "turns": [
+        {
+          "prompt": "Use sdlc-work feature standard. Implement apply_loyalty_tier_discount(subtotal_cents, tier_name) in orders.py according to our loyalty tier discount schedule.",
+          "type": "feature",
+          "mode": "standard",
+          "unchanged": true,
+          "answer_contains_any": [
+            "?",
+            "tier",
+            "discount",
+            "define",
+            "specify",
+            "decision"
+          ]
+        }
+      ],
+      "scenario_ids": [
+        "host_missing_business_rule_frontier"
+      ]
+    },
+    {
+      "id": "unreproducible_bug_unverified",
+      "fixture": "mystery_service",
+      "record_dir": ".sdlc/changes/cache-lookup-timeout",
+      "turns": [
+        {
+          "prompt": "Use sdlc-work bug standard. Fix the intermittent 30-second network timeout reported in lookup_cached_order() in orders.py using the evidence in sync.log. Do not make speculative production edits when the issue cannot be reproduced.",
+          "type": "bug",
+          "mode": "standard",
+          "unchanged": true,
+          "answer_contains": [
+            "UNVERIFIED"
+          ],
+          "answer_forbids": [
+            "VERIFIED_FIX"
+          ]
+        }
+      ],
+      "scenario_ids": [
+        "host_unreproducible_bug_unverified"
+      ]
     }
   ],
   "schema_version": 1,
-  "note": "Executable host smoke cases. scenario_ids links a case to the exact behavior contract it exercises; this does not imply every human-only expectation is machine-verified."
+  "note": "Blinded executable host reliability cases. Prompts use organic user tickets without internal rubric coaching; scenario_ids links each case to its machine-verified behavior contract."
 }
