@@ -6,7 +6,6 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "plugins/ai-sdlc/config/model-routing.json"
 CLAUDE_AGENT = ROOT / "plugins/ai-sdlc/agents/sdlc-opus-stage.md"
-COPILOT_AGENT = ROOT / "plugins/ai-sdlc/com.github.copilot/agents/sdlc-opus-stage.agent.md"
 RUNTIME = ROOT / "plugins/ai-sdlc/skills/sdlc-work/references/core/model-routing.md"
 SKILL = ROOT / "plugins/ai-sdlc/skills/sdlc-work/SKILL.md"
 CURSOR = ROOT / "plugins/ai-sdlc/skills/sdlc-work/references/hosts/cursor.md"
@@ -48,8 +47,6 @@ class ModelRoutingTests(unittest.TestCase):
                     self.assertIn(mapping["verification"], {
                         "host_trace_required", "live_smoke_required", "fallback_only"
                     })
-                if host == "codex":
-                    self.assertEqual(adapter["worker_profiles"]["explorer"]["selection"], "unsupported")
                 if host == "cursor":
                     self.assertEqual(adapter["worker_profiles"]["explorer"]["selection"], "native_subagent_model")
 
@@ -65,18 +62,13 @@ class ModelRoutingTests(unittest.TestCase):
                 self.assertTrue(adapter.get("verification"))
         self.assertEqual(self.config["host_adapters"]["cursor"]["verification"],
                          "live_smoke_required")
-        self.assertEqual(self.config["host_adapters"]["codex"]["verification"],
-                         "fallback_only")
+        self.assertEqual(self.config["host_adapters"]["claude"]["verification"],
+                         "host_trace_required")
+        self.assertEqual(set(self.config["host_adapters"]), {"claude", "cursor"})
 
     def test_claude_agent_pins_model_but_does_not_pin_effort_or_self_certify(self):
         text = CLAUDE_AGENT.read_text(encoding="utf-8")
         self.assertIn("model: claude-opus-5-5", text)
-        self.assertNotIn("effort:", text)
-        self.assertIn("Do not author or self-certify the `MODEL_ROUTE` receipt", text)
-
-    def test_copilot_agent_uses_opus_and_does_not_self_certify(self):
-        text = COPILOT_AGENT.read_text(encoding="utf-8")
-        self.assertIn("model: claude-opus-5.5", text)
         self.assertNotIn("effort:", text)
         self.assertIn("Do not author or self-certify the `MODEL_ROUTE` receipt", text)
 
@@ -97,7 +89,7 @@ class ModelRoutingTests(unittest.TestCase):
         self.assertIn("live dispatch smoke test", text.lower())
 
     def test_no_stage_agent_is_allowed_to_certify_its_model(self):
-        for path in (CLAUDE_AGENT, COPILOT_AGENT):
+        for path in (CLAUDE_AGENT,):
             text = path.read_text(encoding="utf-8")
             self.assertIn("Do not author or self-certify the `MODEL_ROUTE` receipt", text)
 

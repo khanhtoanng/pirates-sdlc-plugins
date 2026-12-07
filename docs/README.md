@@ -5,7 +5,7 @@ This directory explains AI SDLC to people. It is not loaded as agent instruction
 ## Start here
 
 1. [User guide](USER_GUIDE.md) — task types, modes, roles, handoffs and human approval.
-2. [Hosts](HOSTS.md) — install Claude Code, Cursor, Codex or GitHub Copilot and understand host capabilities.
+2. [Hosts](HOSTS.md) — install Claude Code or Cursor and understand host capabilities.
 3. [Task records](TASK_RECORDS.md) — where artifacts are saved, what each file means, and how approval/resume works.
 4. [Evaluation](EVALUATION.md) — what static checks, offline checks and actual host runs do and do not prove.
 5. [Model routing](MODEL_ROUTING.md) — role-specific model selection, host-default effort and evidence-backed fallbacks.

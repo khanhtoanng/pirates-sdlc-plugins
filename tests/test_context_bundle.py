@@ -12,7 +12,8 @@ class ContextBundleTests(unittest.TestCase):
     def test_includes_only_explicit_paths_and_source_hash(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "wanted.py").write_text("print('ok')\n", encoding="utf-8")
+            # write_bytes keeps LF on every platform; write_text would emit CRLF on Windows.
+            (root / "wanted.py").write_bytes(b"print('ok')\n")
             (root / "unrelated.py").write_text("secretly irrelevant\n", encoding="utf-8")
             packet = collect_context(root, ["wanted.py"])
             self.assertEqual([item["path"] for item in packet["files"]], ["wanted.py"])

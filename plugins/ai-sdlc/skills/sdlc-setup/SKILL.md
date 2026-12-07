@@ -1,7 +1,7 @@
 ---
 name: sdlc-setup
-description: Inspect, map, or optionally configure AI SDLC for a local single-repo or multi-repo workspace (Claude Code, Cursor, Codex, GitHub Copilot). Use for first-time setup, reusable project context, roots discovery, or repository integration—not product implementation.
-argument-hint: "<inspect|map|configure> [workspace roots] [claude|cursor|codex|copilot|all]"
+description: Inspect, map, or optionally configure AI SDLC for a local single-repo or multi-repo workspace (Claude Code, Cursor). Use for first-time setup, reusable project context, roots discovery, or repository integration—not product implementation.
+argument-hint: "<inspect|map|configure> [workspace roots] [claude|cursor|all]"
 ---
 
 # SDLC Setup — optional, non-destructive
@@ -24,5 +24,5 @@ argument-hint: "<inspect|map|configure> [workspace roots] [claude|cursor|codex|c
 </rules>
 
 <result>
-Give discovered roots/roles, instruction conflicts, proposed/approved edits, local host readiness (Claude/Cursor/Codex/Copilot), Reviewer verification status, context-bundle path and freshness status when mapped, optional integration availability and next sdlc-work invocation. For conceptual multi-root structure see ../sdlc-work/references/practices/workspace.md; for context consumption see ../sdlc-work/references/practices/project-context.md.
+Give discovered roots/roles, instruction conflicts, proposed/approved edits, local host readiness (Claude/Cursor), Reviewer verification status, context-bundle path and freshness status when mapped, optional integration availability and next sdlc-work invocation. For conceptual multi-root structure see ../sdlc-work/references/practices/workspace.md; for context consumption see ../sdlc-work/references/practices/project-context.md.
 </result>

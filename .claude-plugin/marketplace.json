@@ -1,13 +1,17 @@
 {
   "name": "ai-sdlc-local",
+  "description": "AI SDLC plugin for Claude Code: risk-based Feature, Bug and Spike workflows with an independent Reviewer.",
   "owner": {
-    "name": "Local AI SDLC"
+    "name": "khanhtoanng",
+    "url": "https://github.com/khanhtoanng"
   },
   "plugins": [
     {
       "name": "ai-sdlc",
       "source": "./plugins/ai-sdlc",
-      "description": "Local SDLC execution and workspace setup"
+      "description": "Local SDLC execution, workspace setup, readiness checks and evidence-based reflection",
+      "category": "development",
+      "keywords": ["sdlc", "tdd", "code-review", "multi-repo", "workflow", "claude-code", "cursor"]
     }
   ]
 }

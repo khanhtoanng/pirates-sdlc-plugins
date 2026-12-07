@@ -98,8 +98,6 @@ def extract_usage(trace, host):
     events = _parse_lines(trace)
     terminal = {
         "claude": {"result"},
-        "codex": {"turn.completed", "response.completed"},
-        "copilot": {"workflow.result", "session.completed", "result", "turn.completed"},
         "cursor": {"result", "turn.completed", "response.completed"},
     }.get(host, {"result", "turn.completed"})
 
@@ -127,7 +125,7 @@ def extract_usage(trace, host):
             "total_tokens": None, "reported_cost_usd": None, "model": None,
             "usage_source": None,
         }
-    usage["input_tokens_include_cached"] = (True if host == "codex" else False if host == "claude" else None)
+    usage["input_tokens_include_cached"] = (False if host == "claude" else None)
     if (usage["input_tokens_include_cached"] is False
             and usage.get("cached_input_tokens") is not None
             and usage.get("total_tokens") is not None):
@@ -156,16 +154,13 @@ def extract_usage(trace, host):
 
     assistant_events = {
         "claude": {"assistant"},
-        "codex": {"item.completed"},
-        "copilot": {"assistant.message"},
         "cursor": {"assistant"},
     }.get(host, {"assistant", "assistant.message"})
     assistant_turns = 0
     for event in events:
         name = _event_name(event)
         if name in assistant_events:
-            if host != "codex" or (isinstance(event.get("item"), dict) and event["item"].get("type") == "agent_message"):
-                assistant_turns += 1
+            assistant_turns += 1
 
     worker_dispatches = None if host == "cursor" else 0
     if worker_dispatches is not None:

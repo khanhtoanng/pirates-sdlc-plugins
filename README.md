@@ -1,6 +1,6 @@
-# AI SDLC — local-first plugin for Claude Code, Cursor, Codex and GitHub Copilot
+# AI SDLC — local-first plugin for Claude Code and Cursor
 
-**Version 0.10.1.** One installed plugin coordinates engineering work across one or more repositories. It does not generate project harness files or install hooks, MCPs or integrations by default.
+**Version 0.11.0.** One installed plugin coordinates engineering work across one or more repositories. It does not generate project harness files or install hooks, MCPs or integrations by default.
 
 ## Choose a task type and mode
 
@@ -20,13 +20,15 @@ Auto selects the smallest safe mode; it is a selector, not a fourth mode. Explic
 
 Start with the [human user guide](docs/USER_GUIDE.md), then use the [documentation index](docs/README.md) for installation, task records, host support and evaluation.
 
-## Invoke locally
+## Install and invoke
+
+- **Claude Code:** `/plugin marketplace add khanhtoanng/pirates-sdlc-plugins`, then `/plugin install ai-sdlc@ai-sdlc-local`.
+- **Cursor:** copy `plugins/ai-sdlc` to `~/.cursor/plugins/local/ai-sdlc` and reload (see [Hosts](docs/HOSTS.md)).
+
+Then:
 
 - **Claude Code:** `/ai-sdlc:sdlc-work feature standard Add customer status in FE and BE`
 - **Cursor:** `sdlc-work bug quick Reproduce and fix the login 500 response`
-- **GitHub Copilot in VS Code:** `/sdlc-work feature standard Add customer status`
-- **GitHub Copilot CLI:** `copilot -p "Use /sdlc-work feature standard Add customer status" --plugin-dir /path/to/plugins/ai-sdlc`
-- **Codex:** `sdlc-work spike standard Compare two approaches for offline sync`
 
 Optional skills: `sdlc-setup inspect` checks a workspace, `sdlc-setup map` proposes reusable project context, and `sdlc-setup configure` manages approved workspace configuration; `sdlc-doctor` checks readiness; `sdlc-reflect` proposes evidence-based improvements.
 

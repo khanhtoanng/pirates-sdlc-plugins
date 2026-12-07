@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0 — Claude Code and Cursor only
+
+- **Breaking:** removed Codex and GitHub Copilot (CLI and VS Code) support: the portable root `plugin.json`, `.agents/plugins/marketplace.json`, `com.github.copilot/` agents, the Codex and Copilot host adapters, their model-routing adapters and their eval-runner code paths. See the [migration guide](MIGRATION.md).
+- Claude Code: complete manifest metadata (author, homepage, repository, keywords) and an enriched `ai-sdlc-local` marketplace entry; documented persistent install with `/plugin marketplace add` and `/plugin install`.
+- Cursor: complete manifest metadata (`displayName`, author, repository, keywords), a new `.cursor-plugin/marketplace.json`, and `readonly: true` on the Reviewer agent so Cursor enforces read-only review instead of relying on instructions alone.
+- Validation now checks both hosts' manifests and marketplaces, version parity, Reviewer read-only configuration, and that no removed-host files or references remain.
+- Fixed `test_context_bundle.py` failing on Windows checkouts with CRLF line endings.
+
 ## 0.10.1
 
 - Reviewer independence is Coordinator-supplied from host dispatch evidence; review input is a SHA-256-pinned diff and relevant untracked content.

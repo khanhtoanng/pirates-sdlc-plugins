@@ -2,11 +2,12 @@
 name: sdlc-reviewer
 description: Independent SDLC reviewer. Apply the canonical Reviewer role contract to the supplied integrated snapshot and evidence.
 tools: Read, Grep, Glob
+readonly: true
 ---
 
 # Reviewer host adapter
 
-This file defines only Claude Code/Cursor tool availability. The canonical review procedure, checklist, severity model, evidence requirements and verdict contract live in `skills/sdlc-work/references/roles/reviewer.md`.
+This file defines only Claude Code/Cursor tool availability: `tools` limits Claude Code to read-only tools, and `readonly: true` makes Cursor run the subagent without write access. The canonical review procedure, checklist, severity model, evidence requirements and verdict contract live in `skills/sdlc-work/references/roles/reviewer.md`.
 
 The Coordinator must provide the complete canonical Reviewer role instructions at dispatch, together with the accepted expectations, approved plan/diagnosis, per-root snapshot identity, hash-pinned actual diff (including relevant untracked file contents), exact verification outputs and known exclusions. Do not reconstruct or replace the canonical procedure with host-specific review rules.
 

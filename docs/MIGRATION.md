@@ -1,5 +1,14 @@
 # Migration guide
 
+## From 0.10.x to 0.11.0 (Claude Code and Cursor only)
+
+Codex and GitHub Copilot are no longer supported. If you installed the plugin there:
+
+- **Codex:** run `codex plugin remove ai-sdlc` and remove the `ai-sdlc-local` marketplace; delete any copied `~/.agents/skills/sdlc-*` or project `.agents/skills/sdlc-*` snapshots.
+- **GitHub Copilot (CLI / VS Code):** uninstall `ai-sdlc` with `copilot plugin uninstall ai-sdlc` or from Chat Customizations → Plugins, and remove any `chat.pluginLocations` entry.
+- **Claude Code / Cursor:** no action beyond updating; `/plugin marketplace update ai-sdlc-local` refreshes Claude Code, and Cursor's local copy must be replaced (see [Hosts](HOSTS.md)). Task records under `.sdlc/changes/` are unchanged.
+- Stay on tag/commit `0.10.1` if you still need Codex or Copilot.
+
 ## From 0.8.0 to the canonical task-record layout
 
 New durable plugin-generated records use one canonical location:
