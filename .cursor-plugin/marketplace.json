@@ -1,0 +1,17 @@
+{
+  "name": "ai-sdlc-local",
+  "owner": {
+    "name": "khanhtoanng",
+    "url": "https://github.com/khanhtoanng"
+  },
+  "metadata": {
+    "description": "AI SDLC plugin for Cursor: risk-based Feature, Bug and Spike workflows with an independent Reviewer."
+  },
+  "plugins": [
+    {
+      "name": "ai-sdlc",
+      "source": "plugins/ai-sdlc",
+      "description": "Local SDLC execution, workspace setup, readiness checks and evidence-based reflection"
+    }
+  ]
+}

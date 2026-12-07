@@ -123,62 +123,6 @@
           "verification": "live_smoke_required"
         }
       }
-    },
-    "copilot": {
-      "model_id": "claude-opus-5.5",
-      "selection": "custom_agent_model",
-      "effort": "omit",
-      "verification": "host_trace_required",
-      "worker_profiles": {
-        "explorer": {
-          "model_id": "claude-sonnet-5.5",
-          "selection": "custom_agent_model",
-          "verification": "host_trace_required"
-        },
-        "researcher": {
-          "model_id": "claude-sonnet-5.5",
-          "selection": "custom_agent_model",
-          "verification": "host_trace_required"
-        },
-        "implementer": {
-          "model_id": "claude-sonnet-5.5",
-          "selection": "custom_agent_model",
-          "verification": "host_trace_required"
-        },
-        "verifier": {
-          "model_id": "claude-sonnet-5.5",
-          "selection": "custom_agent_model",
-          "verification": "host_trace_required"
-        }
-      }
-    },
-    "codex": {
-      "model_id": null,
-      "selection": "unsupported",
-      "effort": "omit",
-      "verification": "fallback_only",
-      "worker_profiles": {
-        "explorer": {
-          "model_id": null,
-          "selection": "unsupported",
-          "verification": "fallback_only"
-        },
-        "researcher": {
-          "model_id": null,
-          "selection": "unsupported",
-          "verification": "fallback_only"
-        },
-        "implementer": {
-          "model_id": null,
-          "selection": "unsupported",
-          "verification": "fallback_only"
-        },
-        "verifier": {
-          "model_id": null,
-          "selection": "unsupported",
-          "verification": "fallback_only"
-        }
-      }
     }
   }
 }

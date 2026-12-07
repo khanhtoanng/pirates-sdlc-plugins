@@ -1,5 +1,12 @@
 {
   "name": "ai-sdlc",
-  "version": "0.10.1",
-  "description": "Local-first SDLC workflow: setup, work, doctor; independent reviewer."
+  "version": "0.11.0",
+  "description": "Local-first, risk-based SDLC workflow for Claude Code and Cursor: Feature, Bug and Spike work with an independent Reviewer and single- or multi-repository coordination.",
+  "author": {
+    "name": "khanhtoanng",
+    "url": "https://github.com/khanhtoanng"
+  },
+  "homepage": "https://github.com/khanhtoanng/pirates-sdlc-plugins#readme",
+  "repository": "https://github.com/khanhtoanng/pirates-sdlc-plugins",
+  "keywords": ["sdlc", "tdd", "code-review", "multi-repo", "workflow", "claude-code", "cursor"]
 }

@@ -43,7 +43,7 @@ The stage agent and worker must not author or self-certify route receipts.
 
 ## Host constraints
 
-The mapping is a request, not proof that a user's account can access a model. Cursor mappings marked `discover` require live discovery and smoke evidence. Unsupported mappings (for example Codex in the current policy) must stay inline rather than silently substituting a model.
+The mapping is a request, not proof that a user's account can access a model. Cursor mappings marked `discover` require live discovery and smoke evidence. Unsupported mappings must stay inline rather than silently substituting a model.
 
 ## Validation
 

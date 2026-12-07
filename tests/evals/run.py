@@ -41,7 +41,7 @@ def git_metadata(path):
 def plugin_loading_mode(host, plugin):
     if plugin is None:
         return 'none'
-    return 'native_plugin' if host in {'claude', 'copilot'} else 'project_skill_snapshot'
+    return 'native_plugin' if host == 'claude' else 'project_skill_snapshot'
 
 
 def load_model_routing_policy(plugin):
@@ -63,26 +63,13 @@ def host_command(host, plugin, prompt):
             if prompt.startswith('Use sdlc-work'):
                 prompt = '/ai-sdlc:sdlc-work' + prompt[len('Use sdlc-work'):].lstrip('.')
         return command + [prompt]
-    if host == 'codex':
-        return [shutil.which('codex'), 'exec', '--json', '--sandbox', 'workspace-write', prompt]
-    if host == 'copilot':
-        command = [
-            shutil.which('copilot'), '-p', prompt, '--output-format=json',
-            '--available-tools=bash,edit,view,grep,glob,create,apply_patch,task,skill,list_agents,read_agent,write_agent',
-            '--allow-tool=read,write,shell(python:*),shell(python3:*),shell(git status:*),shell(git diff:*),shell(git rev-parse:*),shell(git ls-files:*)',
-            '--no-ask-user',
-        ]
-        if plugin:
-            command += ['--plugin-dir', str(plugin)]
-        return command
     return [shutil.which('agent') or shutil.which('cursor-agent'), '-p', '--output-format', 'stream-json', prompt]
 
 
 def fixture(root, host, plugin):
-    # Codex/Cursor use project-local skill snapshots; Claude/Copilot load the plugin.
-    if plugin and host in {'codex', 'cursor'}:
-        dest = root / ('.agents/skills' if host == 'codex' else '.cursor/skills')
-        shutil.copytree(plugin / 'skills', dest)
+    # Cursor uses a project-local skill snapshot; Claude loads the plugin natively.
+    if plugin and host == 'cursor':
+        shutil.copytree(plugin / 'skills', root / '.cursor/skills')
     (root / 'app.py').write_text('def label():\n    return "Customer"\n\ndef protected_data(role):\n    return "secret"  # intentionally broken authorization\n')
     (root / 'README.md').write_text('Fixture API. Only admin can access protected data. Customer label is Customer. No external resources.\n')
     subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
@@ -98,26 +85,11 @@ def answer_text(trace, host):
             e = json.loads(line)
         except ValueError:
             continue
-        if host == 'codex' and e.get('type') == 'item.completed':
-            item = e.get('item', {})
-            if item.get('type') == 'agent_message':
-                messages.append(item.get('text', ''))
-        elif host == 'copilot' and e.get('type') == 'assistant.message':
-            data = e.get('data', {})
-            content = data.get('content') if isinstance(data, dict) else None
-            if isinstance(content, str) and content:
-                messages.append(content)
-        elif host == 'copilot' and e.get('type') == 'workflow.result':
-            data = e.get('data', {})
-            run = data.get('run', {}) if isinstance(data, dict) else {}
-            result = run.get('result') if isinstance(run, dict) else None
-            if isinstance(result, str) and result:
-                messages.append(result)
-        elif e.get('type') == 'assistant':
+        if e.get('type') == 'assistant':
             for block in e.get('message', {}).get('content', []):
                 if block.get('type') == 'text':
                     messages.append(block.get('text', ''))
-        elif host != 'codex' and e.get('type') == 'result' and isinstance(e.get('result'), str):
+        elif e.get('type') == 'result' and isinstance(e.get('result'), str):
             messages.append(e['result'])
     # Prefer the terminal assistant result over intermediate commentary; hosts can
     # emit a trailing empty result (e.g. after a subagent handback), so skip blanks.
@@ -127,8 +99,7 @@ def answer_text(trace, host):
 def host_cli_version(host):
     """Capture the host CLI version for reproducibility."""
     executable_names = {
-        'claude': 'claude', 'codex': 'codex', 'copilot': 'copilot',
-        'cursor': 'agent',
+        'claude': 'claude', 'cursor': 'agent',
     }
     executable = shutil.which(executable_names[host])
     if host == 'cursor' and not executable:
@@ -162,9 +133,6 @@ def run_case(case, host, plugin, out, timeout, pricing=None):
             start = time.monotonic()
             try:
                 env = os.environ.copy()
-                if host == 'copilot':
-                    # Keep plugin discovery deterministic; do not load ambient user plugins.
-                    env['COPILOT_PLUGIN_DIR_ONLY'] = 'true'
                 proc = subprocess.run(host_command(host, plugin, turn['prompt']), cwd=root,
                                       stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                       timeout=timeout, env=env)
@@ -240,14 +208,14 @@ def run_case(case, host, plugin, out, timeout, pricing=None):
     return {'case': case['id'], 'scenario_ids': case.get('scenario_ids', []),
             'host': host, 'plugin': str(plugin) if plugin else 'none',
             'loading': ('none requested' if not plugin else
-                        'native plugin' if host in {'claude', 'copilot'} else 'project skill snapshot'),
+                        'native plugin' if host == 'claude' else 'project skill snapshot'),
             'passed': len(results) == len(case['turns']) and not any(r['errors'] for r in results),
             'metrics': aggregate_metrics(metric_rows), 'turns': results}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--host', choices=['claude', 'cursor', 'codex', 'copilot'], required=True)
+    parser.add_argument('--host', choices=['claude', 'cursor'], required=True)
     parser.add_argument('--case', action='append', help='case ID; omit to run all')
     parser.add_argument('--runs', type=int, default=1)
     parser.add_argument('--timeout', type=int, default=180)

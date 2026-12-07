@@ -16,19 +16,6 @@ class UsageTests(unittest.TestCase):
         self.assertFalse(usage["input_tokens_include_cached"])
         self.assertFalse(usage["input_tokens_include_cached"])
 
-    def test_codex_turn_usage_and_dispatch_metrics(self):
-        trace = (
-            '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}\n'
-            '{"type":"turn.completed","usage":{"input_tokens":120,"output_tokens":60,"cached_input_tokens":20},"model":"gpt-test"}\n'
-        )
-        metrics = extract_usage(trace, "codex")
-        self.assertEqual(metrics["usage"]["total_tokens"], 180)
-        self.assertTrue(metrics["usage"]["input_tokens_include_cached"])
-        self.assertTrue(metrics["usage"]["input_tokens_include_cached"])
-        self.assertEqual(metrics["assistant_turns"], 1)
-        self.assertEqual(metrics["worker_dispatches"], 0)
-
-
     def test_explicit_parent_usage_is_reported_separately(self):
         trace = '{"type":"result","usage":{"input_tokens":150,"output_tokens":30},"parent_usage":{"input_tokens":90}}'
         metrics = extract_usage(trace, "claude")
@@ -53,12 +40,12 @@ class UsageTests(unittest.TestCase):
             '{"type":"result","model":"test-model","usage":{"input_tokens":1000000,"output_tokens":100000,"cached_input_tokens":200000}}',
             "claude",
         )
-        codex = extract_usage(
-            '{"type":"turn.completed","model":"test-model","usage":{"input_tokens":1000000,"output_tokens":100000,"cached_input_tokens":200000}}',
-            "codex",
+        cursor = extract_usage(
+            '{"type":"result","model":"test-model","usage":{"input_tokens":1000000,"output_tokens":100000,"cached_input_tokens":200000}}',
+            "cursor",
         )
         self.assertEqual(calculate_cost(claude, pricing)["value"], 3.1)
-        self.assertEqual(calculate_cost(codex, pricing)["value"], 2.7)
+        self.assertIsNone(cursor["usage"]["input_tokens_include_cached"])
 
     def test_parent_context_usage_aggregates_only_when_explicit(self):
         metrics = extract_usage(

@@ -11,7 +11,8 @@ SKILLS = PLUGIN / "skills"
 REFS = SKILLS / "sdlc-work" / "references"
 sys.path.insert(0, str(ROOT / "tests" / "evals"))
 from validate_contracts import validate_contracts
-VERSION = "0.10.1"
+VERSION = "0.11.0"
+REPO_URL = "https://github.com/khanhtoanng/pirates-sdlc-plugins"
 errors = []
 
 
@@ -29,19 +30,24 @@ def read_json(path):
 
 
 for label, path in [
-    ("portable", PLUGIN / "plugin.json"),
     ("Claude", PLUGIN / ".claude-plugin/plugin.json"),
     ("Cursor", PLUGIN / ".cursor-plugin/plugin.json"),
 ]:
     manifest = read_json(path)
     check(manifest.get("name") == "ai-sdlc", f"{label}: invalid name")
     check(manifest.get("version") == VERSION, f"{label}: invalid version")
-    if label == "portable":
-        check(manifest.get("$schema") == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-              "portable: missing manifest schema")
+    check(manifest.get("description"), f"{label}: missing description")
+    check(isinstance(manifest.get("author"), dict) and manifest["author"].get("name"),
+          f"{label}: missing author")
+    check(manifest.get("repository") == REPO_URL, f"{label}: invalid repository")
+    check(manifest.get("keywords"), f"{label}: missing keywords")
+    description = manifest.get("description", "").lower()
+    check("codex" not in description and "copilot" not in description,
+          f"{label}: description mentions an unsupported host")
     if label == "Cursor":
         check(manifest.get("skills") == "./skills/" and manifest.get("agents") == "./agents/",
               "Cursor: native component path mismatch")
+        check(manifest.get("displayName"), "Cursor: missing displayName")
 
 for name in ("sdlc-work", "sdlc-setup", "sdlc-doctor", "sdlc-reflect"):
     path = SKILLS / name / "SKILL.md"
@@ -68,28 +74,27 @@ for name in required_references:
 for removed in ("core/human-gates.md", "roles/shared.md", "roles/verifier.md"):
     check(not (REFS / removed).exists(), f"obsolete role/reference still exists: {removed}")
 
-for host in ("claude", "cursor", "codex", "copilot"):
-    check((REFS / "hosts" / f"{host}.md").is_file(), f"missing host adapter {host}.md")
-portable_manifest = read_json(PLUGIN / "plugin.json")
-check(portable_manifest.get("agents") == "com.github.copilot/agents/" and portable_manifest.get("skills") == ["skills/"],
-      "portable manifest must expose Copilot-native agents and shared skills")
+check(sorted(p.stem for p in (REFS / "hosts").glob("*.md")) == ["claude", "cursor"],
+      "host adapters must be exactly claude.md and cursor.md")
+check(not (PLUGIN / "plugin.json").exists(), "portable root plugin.json belongs to a removed host")
+check(not (PLUGIN / "com.github.copilot").exists(), "Copilot agent directory must not exist")
+check(not (ROOT / ".agents").exists(), "Codex marketplace directory must not exist")
 check((PLUGIN / "agents/sdlc-reviewer.md").is_file(), "missing Claude/Cursor reviewer")
-check((PLUGIN / "com.github.copilot/agents/sdlc-reviewer.agent.md").is_file(),
-      "missing VS Code Copilot-native Reviewer agent")
-copilot_agent = (PLUGIN / "com.github.copilot/agents/sdlc-reviewer.agent.md").read_text(encoding="utf-8")
-check('target: github-copilot' in copilot_agent and 'tools: ["read", "search"]' in copilot_agent
-      and "strict-tools-list: true" in copilot_agent,
-      "Copilot Reviewer must target Copilot with a strict read-only tool list")
+reviewer_front = (PLUGIN / "agents/sdlc-reviewer.md").read_text(encoding="utf-8").split("---", 2)[1]
+check("tools: Read, Grep, Glob" in reviewer_front and "readonly: true" in reviewer_front,
+      "Reviewer must be read-only in both Claude (tools) and Cursor (readonly)")
 
 for marketplace, label in [
     (ROOT / ".claude-plugin/marketplace.json", "Claude"),
-    (ROOT / ".agents/plugins/marketplace.json", "Codex"),
+    (ROOT / ".cursor-plugin/marketplace.json", "Cursor"),
 ]:
     data = read_json(marketplace)
     try:
         entry = data["plugins"][0]
         source = entry["source"] if isinstance(entry["source"], str) else entry["source"]["path"]
-        check(entry["name"] == "ai-sdlc" and source.startswith("./") and (ROOT / source).is_dir(),
+        check(data.get("name") == "ai-sdlc-local" and data.get("owner", {}).get("name"),
+              f"{label}: marketplace needs a name and owner")
+        check(entry["name"] == "ai-sdlc" and (ROOT / source).resolve() == PLUGIN.resolve(),
               f"{label}: invalid local marketplace link")
     except Exception as exc:
         errors.append(f"{label} marketplace: {exc}")
@@ -140,8 +145,6 @@ for role in ("intent", "spec", "architect"):
 check("effort_policy: host_default" in model_routing and "MODEL_ROUTE:" in model_routing,
       "model-routing instructions missing effort or evidence contract")
 check((PLUGIN / "agents/sdlc-opus-stage.md").is_file(), "missing Claude/Cursor Opus stage agent")
-check((PLUGIN / "com.github.copilot/agents/sdlc-opus-stage.agent.md").is_file(),
-      "missing Copilot Opus stage agent")
 check("Developer owns implementation, verification" in skill,
       "Coordinator must assign implementation and verification to Developer")
 setup_skill = (SKILLS / "sdlc-setup/SKILL.md").read_text(encoding="utf-8")
@@ -315,10 +318,13 @@ for skill_name in ("sdlc-setup", "sdlc-doctor"):
     head = (SKILLS / skill_name / "SKILL.md").read_text(encoding="utf-8").split("\n---", 1)[0].lower()
     for host in host_names:
         check(host in head, f"{skill_name} host list is missing {host}")
-codex_host = (REFS / "hosts/codex.md").read_text(encoding="utf-8")
-for skill_dir in SKILLS.iterdir():
-    check(not skill_dir.is_dir() or skill_dir.name in codex_host,
-          f"codex fallback copy list omits {skill_dir.name}")
+# Removed hosts must not linger in shipped plugin content or the manifests/policy.
+removed_host_pattern = re.compile(r"codex|copilot|\.agents/", re.IGNORECASE)
+for path in [*PLUGIN.rglob("*.md"), *PLUGIN.rglob("*.json")]:
+    check(not removed_host_pattern.search(path.read_text(encoding="utf-8")),
+          f"removed host referenced in {path.relative_to(ROOT)}")
+check(set(model_policy.get("host_adapters", {})) == {"claude", "cursor"},
+      "model-routing host_adapters must be exactly claude and cursor")
 check("disable-model-invocation: true" in (SKILLS / "sdlc-work/SKILL.md").read_text(encoding="utf-8"),
       "sdlc-work must be explicit invocation only")
 eval_runner = (ROOT / "tests/evals/run.py").read_text(encoding="utf-8")
@@ -334,11 +340,9 @@ check("READY FOR REVIEW" in runtime_text and "ready_for_review" in runtime_text
       "runtime must distinguish human-facing status labels from machine receipts")
 reviewer_text = (REFS / "roles/reviewer.md").read_text(encoding="utf-8")
 claude_reviewer = (PLUGIN / "agents/sdlc-reviewer.md").read_text(encoding="utf-8")
-copilot_reviewer = (PLUGIN / "com.github.copilot/agents/sdlc-reviewer.agent.md").read_text(encoding="utf-8")
 check("never self-certify" in reviewer_text and "The Coordinator sets" in skill
-      and "the value the Coordinator supplied" in claude_reviewer
-      and "the value the Coordinator supplied" in copilot_reviewer,
-      "Reviewer independence must be Coordinator-supplied across hosts")
+      and "the value the Coordinator supplied" in claude_reviewer,
+      "Reviewer independence must be Coordinator-supplied")
 check("SHA-256" in skill and "recompute it after Reviewer handback" in skill
       and "do not compute or certify hashes" in reviewer_text,
       "review snapshot must be hash-pinned and rechecked by the Coordinator")

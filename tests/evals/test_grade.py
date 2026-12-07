@@ -122,11 +122,6 @@ class GateTests(unittest.TestCase):
         self.assertEqual(self.check(), [])
 
     def test_trace_uses_assistant_not_user_or_tool(self):
-        trace = "\n".join(json.dumps(event) for event in [
-            {"type": "item.completed", "item": {"type": "command_execution", "text": "not assistant"}},
-            {"type": "item.completed", "item": {"type": "agent_message", "text": "assistant result"}},
-        ])
-        self.assertEqual(answer_text(trace, "codex"), "assistant result")
         trace = json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "ok"}]}})
         self.assertEqual(answer_text(trace, "claude"), "ok")
 
@@ -158,13 +153,6 @@ class GateTests(unittest.TestCase):
         self.assertIsNone(load_model_routing_policy(None))
         with tempfile.TemporaryDirectory() as directory:
             self.assertIsNone(load_model_routing_policy(Path(directory)))
-
-    def test_copilot_jsonl_extracts_assistant_messages_only(self):
-        trace = "\n".join(json.dumps(event) for event in [
-            {"type": "tool.execution_complete", "data": {"result": {"content": "not assistant output"}}},
-            {"type": "assistant.message", "data": {"content": "Copilot final response"}},
-        ])
-        self.assertEqual(answer_text(trace, "copilot"), "Copilot final response")
 
 
 if __name__ == "__main__":

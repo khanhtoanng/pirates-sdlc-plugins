@@ -4,7 +4,7 @@ This page is for maintainers. For how to use the plugin, start with the [User gu
 
 ## Operating model
 
-One installed plugin coordinates Feature, Bug and Spike work across Claude Code, Cursor, Codex, and GitHub Copilot (VS Code and CLI).
+One installed plugin coordinates Feature, Bug and Spike work across Claude Code and Cursor.
 
 - **Task type** chooses the workflow: Feature changes product behavior, Bug repairs a violated contract, and Spike answers a bounded research question.
 - **Mode** chooses execution depth and approval behavior: Quick, Standard or Extended. Auto selects a mode.
