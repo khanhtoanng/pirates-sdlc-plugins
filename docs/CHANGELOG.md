@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0 — closed-loop guardrails, simplification receipts and adversarial review probes
+
+- Added the explicit opt-in `sdlc-correct` skill and `scripts/collect_lessons.py` to convert recurring evidenced mistakes ($\ge 2$ independent local `.sdlc/changes/*` occurrences or 1 critical safety failure) into verified guardrails while keeping `sdlc-reflect` strictly proposal-only.
+- Enforced differential specimen verification (`GUARDRAIL_PROOF` receipt requiring a failing negative specimen with self-healing remediation text followed by a passing clean codebase check and independent `sdlc-reviewer` review) and path-scoped `L5_scoped_rule` fallbacks over root prompt bloat.
+- Strengthened `smallest-change.md`, Architect, Developer and Reviewer contracts with `Subtract before you add`, single-caller pass-through wrapper bans, Ponytail-style `shortcut: <limit>, <when to upgrade>` bounded-simplification receipts, Cycle-2 `Premise Reset` (`Attack the Premise`), and Coordinator-mediated `FALSIFICATION_PROBE` checks via the bounded `verifier` profile.
+- Expanded `tests/evals/` to 16 blinded host cases across 7 seeded fixtures (`ledger_api`, `payout_review_repo`), adding trace forensics for `guardrail_red_before_green`, AST pass-through wrapper grading, Reviewer seeded-defect sensitivity checks, and a Windows `taskkill` fallback in `run.py`.
+
 ## 0.11.0 — Claude Code and Cursor only
 
 - **Breaking:** removed Codex and GitHub Copilot (CLI and VS Code) support: the portable root `plugin.json`, `.agents/plugins/marketplace.json`, `com.github.copilot/` agents, the Codex and Copilot host adapters, their model-routing adapters and their eval-runner code paths. See the [migration guide](MIGRATION.md).

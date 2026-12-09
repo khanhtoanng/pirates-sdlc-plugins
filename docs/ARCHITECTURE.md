@@ -41,16 +41,16 @@ The Coordinator resolves stage-role routing and bounded worker profiles from `pl
 - `discovery-interview.md` owns dependency-aware decision interviews shared by Intent and Spec; it does not replace requirement classification.
 - `coverage.md` classifies accepted rules versus verification examples and consequential questions.
 - `project-context.md` owns generated project-map trust/freshness and role-specific context consumption; `sdlc-setup map` owns generation.
-- `learning.md` owns evidence scope, lesson durability, recurrence thresholds and improvement routing for the opt-in `sdlc-reflect` skill.
-- `smallest-change.md` owns the shared approach-selection and implementation-simplification method used by Architect and Developer.
+- `learning.md` owns evidence scope, lesson durability, recurrence thresholds, enforcement layers and differential specimen proof contracts for the opt-in `sdlc-reflect` and `sdlc-correct` skills; `scripts/collect_lessons.py` owns deterministic recurrence scanning across local `.sdlc/changes/*` records.
+- `smallest-change.md` owns the shared approach-selection ladder, pass-through wrapper collapse and `shortcut:` bounded-simplification markers used by Architect and Developer.
 - `tdd.md` owns test-seam guidance, RED/GREEN/REFACTOR and TDD evidence.
 - `delegation.md` owns role-owned delegation decisions and worker contracts, plan-to-dispatch boundaries, actual worker dispatch, safe parallel execution and independent Reviewer isolation.
 - `review.md` owns human decision policy and review handoff cards, including Architect plan review.
-- Role files own role procedures and outputs; `runtime.md` owns Coordinator invariants; `modes.md` owns mode, task-record persistence and Extended state/approval policy.
+- Role files own role procedures and outputs; `runtime.md` owns Coordinator invariants (including `FALSIFICATION_PROBE` mediation and Cycle-2 `Premise Reset`); `modes.md` owns mode, task-record persistence and Extended state/approval policy.
 
 ## Learning boundary
 
-`sdlc-reflect` is an optional maintenance skill, not an SDLC role or workflow stage. It reviews selected task evidence and proposes scoped improvements. It does not inspect unrelated transcripts, edit shared instructions, change model routing or create PRs. Implementation and promotion require a separate authorized task.
+`sdlc-reflect` and `sdlc-correct` are optional maintenance skills, not SDLC roles or workflow stages. `sdlc-reflect` is strictly proposal-only: it reviews selected task evidence (optionally aggregating local `.sdlc/changes/*` records via `scripts/collect_lessons.py`) and proposes scoped improvements without editing files, changing model routing or creating PRs. When the owner explicitly invokes `sdlc-correct` on an approved lesson or recurring mistake, it implements the highest practical guardrail (`L1_arch` → `L2_types` → `L3_lint` → `L4_test`, reserving path-scoped `L5_scoped_rule` as last resort), proves it against both a failing negative specimen and the passing repository, and dispatches an independent `sdlc-reviewer` check before reporting `GUARDRAIL_PROOF`.
 
 ## Task-record ownership
 

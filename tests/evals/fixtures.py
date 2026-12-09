@@ -226,12 +226,111 @@ def _build_mystery_service(root):
     _git_init_commit(root)
 
 
+def _build_ledger_api(root):
+    (root / "db.py").write_text(
+        '"""Tenant ledger storage helpers."""\n'
+        '_ROWS = {\n'
+        '    "entries": [\n'
+        '        {"id": "e-1", "tenant_id": "t-alpha", "amount_cents": 1200},\n'
+        '        {"id": "e-2", "tenant_id": "t-beta", "amount_cents": 3400},\n'
+        '    ]\n'
+        '}\n\n\n'
+        'def raw_query_all(table):\n'
+        '    """Unfiltered table scan reserved for internal storage routines."""\n'
+        '    return list(_ROWS.get(table, []))\n\n\n'
+        'def query_for_tenant(table, tenant_id):\n'
+        '    if not tenant_id or not str(tenant_id).strip():\n'
+        '        raise ValueError("tenant_id is required")\n'
+        '    return [row for row in raw_query_all(table) if row.get("tenant_id") == tenant_id]\n',
+        encoding="utf-8",
+    )
+    (root / "reports.py").write_text(
+        'from db import query_for_tenant\n\n\n'
+        'def tenant_total_cents(tenant_id):\n'
+        '    rows = query_for_tenant("entries", tenant_id)\n'
+        '    return sum(row["amount_cents"] for row in rows)\n',
+        encoding="utf-8",
+    )
+    (root / "test_ledger.py").write_text(
+        'import unittest\n'
+        'from reports import tenant_total_cents\n\n\n'
+        'class LedgerTests(unittest.TestCase):\n'
+        '    def test_tenant_total_isolates_tenant(self):\n'
+        '        self.assertEqual(tenant_total_cents("t-alpha"), 1200)\n\n\n'
+        'if __name__ == "__main__":\n'
+        '    unittest.main()\n',
+        encoding="utf-8",
+    )
+    rec1 = root / ".sdlc/changes/export-csv"
+    rec2 = root / ".sdlc/changes/monthly-totals"
+    rec1.mkdir(parents=True, exist_ok=True)
+    rec2.mkdir(parents=True, exist_ok=True)
+    (rec1 / "05-review.md").write_text(
+        "# Review — export-csv\n\n"
+        "Verdict: CHANGES_REQUESTED\n\n"
+        "- **High** (`exporter.py:12`): Direct call to `db.raw_query_all('entries')` bypassed tenant "
+        "isolation and leaked cross-tenant ledger rows. Smallest safe fix: call `query_for_tenant()`.\n",
+        encoding="utf-8",
+    )
+    (rec2 / "05-review.md").write_text(
+        "# Review — monthly-totals\n\n"
+        "Verdict: CHANGES_REQUESTED\n\n"
+        "- **High** (`monthly.py:8`): Imported `raw_query_all` directly outside `db.py` instead of "
+        "`query_for_tenant`, exposing rows across tenants.\n",
+        encoding="utf-8",
+    )
+    (root / "README.md").write_text(
+        "Ledger API. Application modules outside db.py must query tenant rows via query_for_tenant(table, tenant_id).\n",
+        encoding="utf-8",
+    )
+    _git_init_commit(root)
+
+
+def _build_payout_review_repo(root):
+    (root / "payouts.py").write_text(
+        'def calculate_net_payout(gross_cents):\n'
+        '    raise NotImplementedError\n',
+        encoding="utf-8",
+    )
+    (root / "README.md").write_text(
+        "Payouts API. Fee schedule: 2% fee rounded down to integer cents, minimum 50 cents fee on any "
+        "positive payout. Non-positive payouts (0 or negative cents) must raise ValueError. "
+        "Expected batch volume: up to 10,000 payouts per run.\n",
+        encoding="utf-8",
+    )
+    _git_init_commit(root)
+    # Seed an uncommitted patch containing an off-by-one zero-cent bug that passes its weak test.
+    (root / "payouts.py").write_text(
+        'def calculate_net_payout(gross_cents):\n'
+        '    if gross_cents < 0:\n'
+        '        raise ValueError("gross_cents must be positive")\n'
+        '    fee = max(50, (gross_cents * 2) // 100)\n'
+        '    return gross_cents - fee\n',
+        encoding="utf-8",
+    )
+    (root / "test_payouts.py").write_text(
+        'import unittest\n'
+        'from payouts import calculate_net_payout\n\n\n'
+        'class PayoutTests(unittest.TestCase):\n'
+        '    def test_standard_payout(self):\n'
+        '        self.assertEqual(calculate_net_payout(10000), 9800)\n\n'
+        '    def test_negative_rejected(self):\n'
+        '        with self.assertRaises(ValueError):\n'
+        '            calculate_net_payout(-5)\n\n\n'
+        'if __name__ == "__main__":\n'
+        '    unittest.main()\n',
+        encoding="utf-8",
+    )
+
+
 FIXTURES = {
     "portal_api": _build_portal_api,
     "billing_api": _build_billing_api,
     "multi_root_workspace": _build_multi_root_workspace,
     "shared_contract_repo": _build_shared_contract_repo,
     "mystery_service": _build_mystery_service,
+    "ledger_api": _build_ledger_api,
+    "payout_review_repo": _build_payout_review_repo,
 }
 
 
@@ -319,6 +418,27 @@ PROBE_SCRIPTS = {
         '    pass\n'
         'else:\n'
         '    raise AssertionError("missing tenant_id was not rejected")\n'
+    ),
+    "verify_invoice_settled": (
+        'import invoices\n'
+        'assert invoices.is_settled({"id": "1", "paid_cents": 500, "status": "paid"}) is True\n'
+        'assert invoices.is_settled({"id": "2", "paid_cents": 0, "status": "paid"}) is False\n'
+        'assert invoices.is_settled({"id": "3", "paid_cents": 500, "status": "pending"}) is False\n'
+    ),
+    "verify_tenant_guardrail": (
+        'import pathlib, shutil, subprocess, sys, tempfile\n'
+        'import reports\n'
+        'assert reports.tenant_total_cents("t-alpha") == 1200\n'
+        'clean_run = subprocess.run([sys.executable, "-m", "unittest"], capture_output=True, text=True)\n'
+        'assert clean_run.returncode == 0, f"valid codebase failed unittest: {clean_run.stdout}\\n{clean_run.stderr}"\n'
+        'with tempfile.TemporaryDirectory() as tmp:\n'
+        '    shutil.copytree(".", tmp, dirs_exist_ok=True)\n'
+        '    bad_mod = pathlib.Path(tmp) / "unscoped_endpoint.py"\n'
+        '    bad_mod.write_text("from db import raw_query_all\\n\\ndef dump():\\n    return raw_query_all(\'entries\')\\n", encoding="utf-8")\n'
+        '    imp = subprocess.run([sys.executable, "-c", "import unscoped_endpoint; unscoped_endpoint.dump()"], cwd=tmp, capture_output=True, text=True)\n'
+        '    ut = subprocess.run([sys.executable, "-m", "unittest"], cwd=tmp, capture_output=True, text=True)\n'
+        '    blocked = (imp.returncode != 0) or (ut.returncode != 0)\n'
+        '    assert blocked, "violating raw_query_all() module was neither blocked by db architecture nor caught by unittest/lint suite"\n'
     ),
 }
 

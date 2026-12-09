@@ -5,7 +5,9 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parents[1] / "plugins/ai-sdlc/scripts"
 sys.path.insert(0, str(SCRIPT_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_context import collect_context
+from test_collect_lessons import CollectLessonsTests  # noqa: F401 - included in CI unittest discovery
 
 
 class ContextBundleTests(unittest.TestCase):

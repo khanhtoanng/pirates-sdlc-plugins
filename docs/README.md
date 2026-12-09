@@ -9,7 +9,7 @@ This directory explains AI SDLC to people. It is not loaded as agent instruction
 3. [Task records](TASK_RECORDS.md) — where artifacts are saved, what each file means, and how approval/resume works.
 4. [Evaluation](EVALUATION.md) — what static checks, offline checks and actual host runs do and do not prove.
 5. [Model routing](MODEL_ROUTING.md) — role-specific model selection, host-default effort and evidence-backed fallbacks.
-6. `sdlc-reflect` — opt-in post-run reflection; see [evaluation](EVALUATION.md) for evidence and safety boundaries.
+6. `sdlc-reflect` & `sdlc-correct` — opt-in post-run reflection and verified mistake-to-guardrail execution; see [evaluation](EVALUATION.md) for evidence and differential proof gates.
 
 ## Examples
 

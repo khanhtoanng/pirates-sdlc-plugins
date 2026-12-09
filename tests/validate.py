@@ -11,7 +11,7 @@ SKILLS = PLUGIN / "skills"
 REFS = SKILLS / "sdlc-work" / "references"
 sys.path.insert(0, str(ROOT / "tests" / "evals"))
 from validate_contracts import validate_contracts
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 REPO_URL = "https://github.com/khanhtoanng/pirates-sdlc-plugins"
 errors = []
 
@@ -49,7 +49,7 @@ for label, path in [
               "Cursor: native component path mismatch")
         check(manifest.get("displayName"), "Cursor: missing displayName")
 
-for name in ("sdlc-work", "sdlc-setup", "sdlc-doctor", "sdlc-reflect"):
+for name in ("sdlc-work", "sdlc-setup", "sdlc-doctor", "sdlc-reflect", "sdlc-correct"):
     path = SKILLS / name / "SKILL.md"
     check(path.is_file(), f"missing skill {name}")
     if path.is_file():
@@ -196,11 +196,20 @@ check((ROOT / "docs/TASK_ROUTES.md").is_file(), "human task routes missing")
 check((ROOT / "docs/MODEL_ROUTING.md").is_file(), "human model-routing guide missing")
 check((ROOT / "docs/IMPROVEMENT_ROADMAP.md").is_file(), "improvement roadmap missing")
 check((PLUGIN / "scripts/build_context.py").is_file(), "missing deterministic context builder")
+check((PLUGIN / "scripts/collect_lessons.py").is_file(), "missing deterministic lesson collector")
 reflect_skill = (SKILLS / "sdlc-reflect/SKILL.md").read_text(encoding="utf-8")
 check("disable-model-invocation: true" in reflect_skill,
       "sdlc-reflect must be explicit opt-in")
 check("../sdlc-work/references/practices/learning.md" in reflect_skill,
       "sdlc-reflect must load the shared learning practice")
+correct_skill = (SKILLS / "sdlc-correct/SKILL.md").read_text(encoding="utf-8")
+check("disable-model-invocation: true" in correct_skill,
+      "sdlc-correct must be explicit opt-in")
+check("../sdlc-work/references/practices/learning.md" in correct_skill,
+      "sdlc-correct must load the shared learning practice")
+for phrase in ("GUARDRAIL_PROOF:", "Negative (`bad`) specimen", "Positive (`good`) specimen",
+               "../../agents/sdlc-reviewer.md"):
+    check(phrase in correct_skill, f"sdlc-correct missing contract: {phrase}")
 discovery = (REFS / "practices/discovery-interview.md").read_text(encoding="utf-8")
 learning = (REFS / "practices/learning.md").read_text(encoding="utf-8")
 intent = (REFS / "roles/intent.md").read_text(encoding="utf-8")
@@ -227,7 +236,8 @@ check('practices/smallest-change.md' in skill,
 check('practices/smallest-change.md' in architect and 'practices/smallest-change.md' in developer,
       'Architect and Developer must share the smallest-change practice')
 for phrase in ('Does it need to exist?', 'Already in this codebase?', 'Standard library or platform',
-               'Already-installed dependency?', 'smallest complete', 'all relevant callers'):
+               'Already-installed dependency?', 'smallest complete', 'all relevant callers',
+               'Subtract before you add', 'pass-through wrapper', 'shortcut:'):
     check(phrase.lower() in smallest_change.lower(),
           f'smallest-change practice missing principle: {phrase}')
 check('practices/tdd.md' in architect and 'practices/tdd.md' in developer and 'practices/tdd.md' in reviewer,
@@ -335,6 +345,8 @@ check("Intent, Spec and Architect dispatch to the configured stage agent in ever
 runtime_text = (REFS / "core/runtime.md").read_text(encoding="utf-8")
 check("## Status vocabulary" in runtime_text and "Repair cap (all modes)" in runtime_text,
       "runtime must own the status vocabulary and the repair-cycle cap")
+check("FALSIFICATION_PROBE" in runtime_text and "Premise Reset" in runtime_text,
+      "runtime must own falsification-probe mediation and cycle-2 premise reset")
 check("READY FOR REVIEW" in runtime_text and "ready_for_review" in runtime_text
       and "AI PASS" in runtime_text and "ai_pass" in runtime_text,
       "runtime must distinguish human-facing status labels from machine receipts")

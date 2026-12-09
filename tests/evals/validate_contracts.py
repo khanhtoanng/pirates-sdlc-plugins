@@ -27,6 +27,11 @@ REQUIRED_SCENARIOS = {
     "review_findings_severity",
     "smallest_complete_change",
     "review_impact_beyond_diff",
+    "host_recurring_mistake_structural_guardrail",
+    "host_reviewer_catches_subtle_defect",
+    "host_minimal_feature_no_passthrough_bloat",
+    "guardrail_scoped_rule_last_resort",
+    "premise_reset_on_repeated_repair_failure",
 }
 
 

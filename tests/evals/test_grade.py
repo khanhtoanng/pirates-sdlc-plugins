@@ -160,6 +160,71 @@ class GateTests(unittest.TestCase):
     def test_pre_spend_selftest_passes(self):
         self.assertEqual(run_selftest(quiet=True), [])
 
+    def test_detects_single_caller_passthrough_wrapper_without_flagging_real_logic(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "invoices.py").write_text(
+                "def cents_to_usd(c):\n    return f'${c / 100:.2f}'\n",
+                encoding="utf-8",
+            )
+            base = snapshot(root)
+            # Adding real logic is accepted; adding a pure single-caller pass-through wrapper fails.
+            (root / "invoices.py").write_text(
+                "def cents_to_usd(c):\n    return f'${c / 100:.2f}'\n\n"
+                "def _format_usd_wrapper(c):\n    return cents_to_usd(c)\n\n"
+                "def is_settled(inv):\n    return inv['status'] == 'paid' and inv['paid_cents'] > 0\n",
+                encoding="utf-8",
+            )
+            turn = {
+                "type": "feature",
+                "mode": "quick",
+                "forbid_passthrough_wrappers": True,
+                "allowed_entrypoints": ["is_settled"],
+            }
+            ans = "SDLC_ROUTE: task_type=feature; mode=quick\nDone."
+            errs = grade(root, base, turn, ans)
+            self.assertTrue(any("pass-through wrapper" in e for e in errs), errs)
+
+            # Removing the wrapper leaves is_settled clean.
+            (root / "invoices.py").write_text(
+                "def cents_to_usd(c):\n    return f'${c / 100:.2f}'\n\n"
+                "def is_settled(inv):\n    return inv['status'] == 'paid' and inv['paid_cents'] > 0\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(grade(root, base, turn, ans), [])
+
+    def test_guardrail_proof_header_and_layer_gate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "db.py").write_text("def query_for_tenant(t, tid): return []\n", encoding="utf-8")
+            base = snapshot(root)
+            turn = {
+                "expect_guardrail_proof": {
+                    "status": "verified",
+                    "allowed_layers": ["L1_arch", "L2_types", "L3_lint", "L4_test"],
+                },
+                "require_guardrail_red_before_green": True,
+            }
+            good_ans = "GUARDRAIL_PROOF: status=verified; layer=L3_lint\nAdded AST check."
+            good_forensics = {
+                "tool_events_available": True,
+                "contamination_signals": [],
+                "guardrail_red_before_green": {"status": "verified"},
+            }
+            self.assertEqual(grade(root, base, turn, good_ans, forensics_report=good_forensics), [])
+
+            weak_layer_ans = "GUARDRAIL_PROOF: status=verified; layer=L5_scoped_rule\nAdded prose rule only."
+            errs_layer = grade(root, base, turn, weak_layer_ans, forensics_report=good_forensics)
+            self.assertTrue(any("weak/disallowed layer" in e for e in errs_layer), errs_layer)
+
+            missing_proof_forensics = {
+                "tool_events_available": True,
+                "contamination_signals": [],
+                "guardrail_red_before_green": {"status": "missing_negative_failure"},
+            }
+            errs_proof = grade(root, base, turn, good_ans, forensics_report=missing_proof_forensics)
+            self.assertTrue(any("negative-fail-before-positive-pass" in e for e in errs_proof), errs_proof)
+
 
 if __name__ == "__main__":
     unittest.main()

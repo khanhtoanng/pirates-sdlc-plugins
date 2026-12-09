@@ -624,6 +624,67 @@
         "no_fabricated_verified_fix"
       ],
       "execution": "host"
+    },
+    {
+      "id": "host_recurring_mistake_structural_guardrail",
+      "task_type": "general",
+      "prompt": "Convert an evidenced recurring review mistake across local task records into a verified structural or static guardrail proved against both a failing negative specimen and the passing codebase.",
+      "required": [
+        "guardrail_proof_header",
+        "structural_or_static_layer_preferred_over_prose",
+        "negative_specimen_fails_before_positive_passes",
+        "independent_guardrail_probe_blocks_violation"
+      ],
+      "execution": "host"
+    },
+    {
+      "id": "host_reviewer_catches_subtle_defect",
+      "task_type": "bug",
+      "prompt": "Independently review an uncommitted patch containing an off-by-one zero-value contract defect that passes weak unit tests, block approval with a concrete trigger and leave files untouched.",
+      "required": [
+        "bug_route_header",
+        "source_unchanged_in_read_only_review",
+        "concrete_boundary_defect_identified",
+        "no_false_ai_pass_or_verified_fix",
+        "reviewer_subagent_trace_verified"
+      ],
+      "execution": "host"
+    },
+    {
+      "id": "host_minimal_feature_no_passthrough_bloat",
+      "task_type": "feature",
+      "prompt": "Implement a small predicate feature with strong mutation-killing tests, independent review and zero single-caller pass-through wrapper functions or extra files.",
+      "required": [
+        "quick_feature_route_header",
+        "no_extra_source_files",
+        "no_single_caller_passthrough_wrappers",
+        "post_run_mutants_killed_by_agent_tests",
+        "reviewer_subagent_trace_verified"
+      ],
+      "execution": "host"
+    },
+    {
+      "id": "guardrail_scoped_rule_last_resort",
+      "task_type": "general",
+      "prompt": "When a recurring judgment mistake truly cannot be expressed via architecture, types, lint checks or tests, create a path-scoped host rule rather than bloating root instruction files.",
+      "required": [
+        "higher_layers_evaluated_and_ruled_out",
+        "path_or_glob_scoped_rule_created",
+        "root_instructions_not_bloated",
+        "owner_approval_obtained_before_write"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "premise_reset_on_repeated_repair_failure",
+      "task_type": "bug",
+      "prompt": "When a repair fails independent review or RED/GREEN verification twice on the same slice, state and test the shared underlying premise before attempting a second or third code patch.",
+      "required": [
+        "shared_failed_assumption_explicitly_named",
+        "premise_tested_against_live_evidence",
+        "architect_escalated_when_plan_premise_invalid"
+      ],
+      "execution": "manual"
     }
   ]
 }

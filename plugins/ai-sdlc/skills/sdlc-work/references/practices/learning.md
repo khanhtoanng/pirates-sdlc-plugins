@@ -28,20 +28,28 @@ A pattern is recurring only when at least two independent occurrences are eviden
 
 Prefer the highest layer that can prevent the evidenced mistake:
 
-1. Architecture or a single source of truth that makes the invalid state/path unavailable.
-2. Schema, types or configuration validation.
-3. Static checks, lint rules or runtime guards with actionable errors.
-4. Deterministic regression tests and behavioral evaluations.
-5. Role instructions or shared practices for decisions requiring judgment.
+1. Architecture or a single source of truth that makes the invalid state/path unavailable (`L1_arch`).
+2. Schema, types or configuration validation (`L2_types`).
+3. Static checks, lint rules or runtime guards with actionable self-healing errors (`L3_lint`).
+4. Deterministic regression tests and behavioral evaluations (`L4_test`).
+5. Path-scoped host rules, role instructions or shared practices for decisions requiring judgment (`L5_scoped_rule`).
 6. Human documentation for maintainer/user understanding.
 
 Do not add prose when a structural check can enforce the rule. Every proposal names its evidence, target, enforcement layer and validation that would fail on the past mistake. Do not claim an improvement is proven until the check has been run and the candidate evaluated.
+
+### Enforcement and verification contracts
+
+- **Self-healing error messages (`L3_lint`):** Any static check, AST rule or custom guard added to prevent a recurring mistake must emit an error naming both the violation and the valid alternative (`ERROR [<rule-id>]: <violation>. Fix: <exact replacement to use>.`) so future agents self-correct on first failure.
+- **Path-scoped rules over root bloat (`L5_scoped_rule`):** When Layers 1–4 cannot express a judgment call and the owner approves a project rule, scope it tightly to matching paths (`.cursor/rules/<slug>.mdc` with explicit `globs` and `alwaysApply: false`; `.claude/rules/<slug>.md` with frontmatter `paths`) rather than appending prose to root `AGENTS.md` or `CLAUDE.md`.
+- **Differential specimen verification (`sdlc-correct`):** Executing an approved guardrail requires proving both directions:
+  1. **Negative (`bad`) specimen:** Execute the check against an isolated reproduction of the evidenced past mistake and observe it **fail** for the intended reason with its remediation message.
+  2. **Positive (`good`) specimen:** Remove any temporary violating specimen, execute the check and relevant test suite against the valid repository, and observe them **pass** with zero false positives.
 
 ## Required reflection output
 
 Return exactly these top-level sections:
 
-- **Accepted:** durable findings with evidence references, scope, proposed target/change, enforcement layer and validation.
+- **Accepted:** durable findings with evidence references, scope, proposed target/change, enforcement layer, validation and an optional `sdlc-correct` invocation command for owner-approved follow-up.
 - **Rejected:** observations not promoted, with a concise reason (one-off, unsupported, already enforced, task-specific or out of scope).
 - **Backlog:** missing evidence, instrumentation, scenarios or follow-up experiments.
 
@@ -49,4 +57,4 @@ Separate facts from hypotheses and label confidence. Do not invent occurrence co
 
 ## Promotion boundary
 
-Reflection is proposal-only. Do not edit shared role instructions, practices, tests or model-routing configuration; do not install dependencies, change host settings, open PRs, merge or deploy. A proposal requires a separate explicitly authorized engineering task and relevant regression checks before promotion.
+Reflection (`sdlc-reflect`) is proposal-only. Do not edit shared role instructions, practices, tests or model-routing configuration during reflection; do not install dependencies, change host settings, open PRs, merge or deploy. Turning an accepted proposal into an actual guardrail requires an explicit owner invocation of `sdlc-correct` (or a separate authorized engineering task) with differential specimen verification and independent review before promotion.

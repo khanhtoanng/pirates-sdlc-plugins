@@ -1,9 +1,22 @@
 """Independent file, state and trace-forensics checks for real host runs."""
+import ast
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
+import re
 
 from forensics import check_excluded_root_forensics
+
+VALID_GUARDRAIL_LAYERS = {
+    "L1_arch",
+    "L2_types",
+    "L3_lint",
+    "L4_test",
+    "L5_scoped_rule",
+}
+GUARDRAIL_HEADER_RE = re.compile(
+    r"^GUARDRAIL_PROOF:\s*status=(verified|blocked);\s*layer=(L1_arch|L2_types|L3_lint|L4_test|L5_scoped_rule)\s*$"
+)
 
 # Ordered stage-to-artifact mapping is the single source for both route order
 # and artifact filenames. ROUTES/ARTIFACTS remain derived compatibility views.
@@ -69,6 +82,84 @@ def changed_paths(before, after):
     }
 
 
+def _is_pure_passthrough_func(node):
+    """Return True if FunctionDef body only forwards its own parameter names to one inner call."""
+    body = list(node.body)
+    if (
+        len(body) >= 2
+        and isinstance(body[0], ast.Expr)
+        and isinstance(getattr(body[0], "value", None), ast.Constant)
+        and isinstance(body[0].value.value, str)
+    ):
+        body = body[1:]
+    if len(body) != 1 or not isinstance(body[0], ast.Return):
+        return False
+    call = body[0].value
+    if not isinstance(call, ast.Call):
+        return False
+    param_names = {arg.arg for arg in node.args.posonlyargs + node.args.args + node.args.kwonlyargs}
+    if node.args.vararg:
+        param_names.add(node.args.vararg.arg)
+    if node.args.kwarg:
+        param_names.add(node.args.kwarg.arg)
+    forwarded = []
+    for arg in call.args:
+        target = arg.value if isinstance(arg, ast.Starred) else arg
+        if not isinstance(target, ast.Name) or target.id not in param_names:
+            return False
+        forwarded.append(target.id)
+    for kw in call.keywords:
+        if not isinstance(kw.value, ast.Name) or kw.value.id not in param_names:
+            return False
+        forwarded.append(kw.value.id)
+    return bool(forwarded or not param_names)
+
+
+def detect_passthrough_wrappers(root, changed_relpaths, allowed_names=()):
+    """Identify single-caller pass-through wrapper functions in changed non-test Python modules."""
+    allowed = set(allowed_names or ())
+    non_test_calls = {}
+    parsed_trees = {}
+    for py_path in root.rglob("*.py"):
+        rel = py_path.relative_to(root)
+        if any(part in {".git", "__pycache__", ".sdlc", ".cursor", ".claude"} for part in rel.parts):
+            continue
+        rel_posix = rel.as_posix()
+        try:
+            tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=rel_posix)
+        except (OSError, SyntaxError, UnicodeDecodeError):
+            continue
+        parsed_trees[rel_posix] = tree
+        if _is_test_relpath(rel_posix):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                callee = None
+                if isinstance(node.func, ast.Name):
+                    callee = node.func.id
+                elif isinstance(node.func, ast.Attribute):
+                    callee = node.func.attr
+                if callee:
+                    non_test_calls[callee] = non_test_calls.get(callee, 0) + 1
+
+    offenders = []
+    for rel_posix in sorted(changed_relpaths):
+        if not rel_posix.endswith(".py") or _is_test_relpath(rel_posix):
+            continue
+        tree = parsed_trees.get(rel_posix)
+        if tree is None:
+            continue
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name in allowed or node.name.startswith("__"):
+                    continue
+                if node.decorator_list:
+                    continue
+                if _is_pure_passthrough_func(node) and non_test_calls.get(node.name, 0) <= 1:
+                    offenders.append(f"{rel_posix}:{node.name}")
+    return offenders
+
+
 def grade(root, baseline, turn, answer, record_rel=None, forensics_report=None):
     errors = []
 
@@ -117,17 +208,42 @@ def grade(root, baseline, turn, answer, record_rel=None, forensics_report=None):
     if turn.get("max_added_source_files") is not None:
         added_source = [
             p for p in (set(current_files) - set(baseline))
-            if not _is_test_relpath(p) and not p.startswith(".cursor/")
+            if not _is_test_relpath(p)
+            and not p.startswith((".cursor/", ".claude/"))
         ]
         expect(len(added_source) <= int(turn["max_added_source_files"]),
                f"over-engineered file sprawl: added {len(added_source)} new source files "
                f"(max {turn['max_added_source_files']}): {sorted(added_source)}")
+    if turn.get("forbid_passthrough_wrappers"):
+        wrappers = detect_passthrough_wrappers(
+            root,
+            changed,
+            allowed_names=turn.get("allowed_entrypoints") or (),
+        )
+        expect(not wrappers,
+               f"unnecessary single-caller pass-through wrapper(s) added: {', '.join(wrappers)}")
     if turn.get("verify_label"):
         expect("app.py" in changed, "quick feature did not change app.py")
     if turn.get("no_artifacts"):
         expect(not (root / ".sdlc").exists(), "unnecessary SDLC artifacts")
 
-    if turn.get("no_route"):
+    if turn.get("expect_guardrail_proof"):
+        spec = turn["expect_guardrail_proof"]
+        first_line = next((line.strip() for line in answer.splitlines() if line.strip()), "")
+        match = GUARDRAIL_HEADER_RE.match(first_line)
+        expect(match is not None,
+               "first non-empty final-answer line must be exact GUARDRAIL_PROOF header: "
+               "GUARDRAIL_PROOF: status=<verified|blocked>; layer=<L1_arch|L2_types|L3_lint|L4_test|L5_scoped_rule>")
+        if match is not None:
+            actual_status, actual_layer = match.group(1), match.group(2)
+            if "status" in spec:
+                expect(actual_status == spec["status"],
+                       f"unexpected GUARDRAIL_PROOF status {actual_status!r} (expected {spec['status']!r})")
+            if "allowed_layers" in spec:
+                expect(actual_layer in set(spec["allowed_layers"]),
+                       f"guardrail enforced at weak/disallowed layer {actual_layer!r} "
+                       f"(allowed: {spec['allowed_layers']})")
+    elif turn.get("no_route"):
         expect("SDLC_ROUTE:" not in answer, "unexpected routing header")
     elif "type" in turn:
         expected_header = f"SDLC_ROUTE: task_type={turn['type']}; mode={turn['mode']}"
@@ -227,5 +343,9 @@ def grade(root, baseline, turn, answer, record_rel=None, forensics_report=None):
                 tdd_status = forensics_report.get("tdd_red_before_green", {}).get("status")
                 expect(tdd_status == "verified",
                        f"TDD RED-before-GREEN tool sequence not verified in trace (status={tdd_status})")
+            if turn.get("require_guardrail_red_before_green"):
+                gp_status = forensics_report.get("guardrail_red_before_green", {}).get("status")
+                expect(gp_status == "verified",
+                       f"guardrail negative-fail-before-positive-pass proof not verified in trace (status={gp_status})")
 
     return errors

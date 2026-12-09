@@ -11,6 +11,7 @@ python3 -m compileall -q tests plugins/ai-sdlc/scripts
 python3 tests/validate.py
 python3 tests/test_model_routing.py
 python3 tests/test_context_bundle.py
+python3 tests/test_collect_lessons.py
 python3 tests/evals/run.py --selftest
 python3 tests/evals/blind_judge.py --selftest-offline
 python3 tests/evals/test_usage.py
@@ -129,7 +130,7 @@ Follow one-hypothesis-per-iteration discipline (logged to `eval-runs/decision.ts
 | Layer | What it checks | What it does not prove |
 |---|---|---|
 | Static & pre-spend `--selftest` | Manifests, Markdown links, contract parity, blinding hygiene, tree-kill, `(good, bad)` probes, mutation engine and trace forensics | Live host behavior or stochastic model variance |
-| Interleaved host matrix | Real CLI execution across 5 seeded fixtures (13 host cases), state resume, cross-caller & multi-repo boundaries, TDD RED-before-GREEN trace order, mutant kill rate and token/cost attribution | Full desktop GUI interactions or OS-level container sandboxing |
+| Interleaved host matrix | Real CLI execution across 7 seeded fixtures (16 host cases), state resume, cross-caller & multi-repo boundaries, TDD RED-before-GREEN trace order, differential guardrail proof (`bad` fail before `good` pass), AST pass-through wrapper parsimony, Reviewer seeded-defect sensitivity, mutant kill rate and token/cost attribution | Full desktop GUI interactions or OS-level container sandboxing |
 | Anonymized human & swap-order blind review | Handoff comprehension (`Reader -> Grader`), rubric quality, safety and review compliance | Generalization to untested host versions or external production repositories |
 
-Use disposable accounts and sandboxes with no production credentials. See [SCENARIOS.md](../tests/SCENARIOS.md) for the full 13-case automated reliability matrix and manual scenario catalog.
+Use disposable accounts and sandboxes with no production credentials. See [SCENARIOS.md](../tests/SCENARIOS.md) for the full 16-case automated reliability matrix and manual scenario catalog.

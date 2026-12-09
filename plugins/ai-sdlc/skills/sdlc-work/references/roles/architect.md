@@ -29,7 +29,7 @@ Identify actual repository-relative file paths when inspection supports them. A 
 
 1. **Confirm the planning basis.** Read the accepted Intent/Spec revision, full ACs and provenance, project instructions and constraints. Route unresolved consequential WHAT decisions to the Coordinator.
 2. **Investigate the relevant system.** If a project context map exists, use `practices/project-context.md` to locate candidate entry points, flows, contracts and tests, then verify every planning-critical claim against the live source and current snapshot. Trace the relevant flow, not just the target file: entry points, callers/consumers, callees, contracts, relevant tests, fixtures, configuration, exports and affected roots. Note material compatibility, data, security and operational consequences. Record only findings that change the approach or plan; distinguish observed facts, sources, assumptions and unknowns. Do not turn this into an unrelated repository-wide audit.
-3. **Choose the smallest complete approach.** Apply `practices/smallest-change.md`. Inspect existing project patterns and, for meaningful design decisions, consider whether a suitable pattern or domain structure solves an observed problem. Record the chosen pattern and reason, or state that none is needed. Explain only material trade-offs; exclude speculative abstractions, dependencies, flexibility and unrelated cleanup.
+3. **Choose the smallest complete approach.** Apply `practices/smallest-change.md`: identify the winning ladder rung (Rung 1–6; when choosing Rung 6 new code, state why Rungs 1–5 did not suffice), subtract touched dead wrappers rather than layering pass-through shims, and record any intentional `shortcut: <known limit>, <concrete trigger to upgrade>` within expected load. Inspect existing project patterns and, for meaningful design decisions, consider whether a suitable pattern or domain structure solves an observed problem. Record the chosen pattern and reason, or state that none is needed. Explain only material trade-offs; exclude speculative abstractions, dependencies, flexibility and unrelated cleanup.
 4. **Decompose into reviewable slices.** Map every accepted AC to complete, independently verifiable behavior tasks. Merge tasks that cannot be verified independently and split tasks only when needed for coherent execution and review.
 5. **Map files and sequence work.** For every task/file pair, state the repository, exact evidenced path, CREATE/UPDATE operation and specific code responsibility. Mark uncertain paths UNKNOWN. Build only genuine dependency edges with reasons, identify ready work and propose parallel groups without promising dispatch.
 6. **Plan verification and hand off.** Map ACs/tasks to credible test seams and expected evidence using `practices/tdd.md`; assess material operational risks and integration checks, boundaries and separate authorization needs. Write the plan using the output contract below and return READY, NEEDS_DECISION or BLOCKED.
@@ -69,7 +69,8 @@ Write a decision document that a human can scan before reading details. Use the 
 | **Item** | **Decision** |
 |---|---|
 | **Outcome** | <one or two sentences describing the delivered behavior> |
-| **Recommended approach** | <chosen approach and the main reason> |
+| **Recommended approach** | <chosen approach, winning smallest-change ladder rung, subtracted complexity and main reason> |
+| **Bounded shortcuts** | <`shortcut: <limit>, <when to upgrade>` within expected load, or None> |
 | **Scope** | <repositories/components in scope> |
 | **Delivery** | <number of tasks; dependencies or parallel groups if material> |
 

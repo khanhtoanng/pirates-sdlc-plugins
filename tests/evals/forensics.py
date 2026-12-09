@@ -101,20 +101,25 @@ def _extract_first_str(mapping, keys):
     return None
 
 
+def _extract_result_text(item):
+    content = item.get("content") or item.get("output") or item.get("stdout") or ""
+    if isinstance(content, list):
+        content = "\n".join(
+            block.get("text", "") for block in content if isinstance(block, dict)
+        )
+    return content if isinstance(content, str) else ""
+
+
 def _tool_result_failed(item):
     if item.get("is_error") is True or item.get("error"):
         return True
     exit_code = item.get("exit_code") if "exit_code" in item else item.get("returncode")
     if isinstance(exit_code, int) and exit_code != 0:
         return True
-    content = item.get("content") or item.get("output") or item.get("stdout") or ""
-    if isinstance(content, list):
-        content = "\n".join(
-            block.get("text", "") for block in content if isinstance(block, dict)
-        )
-    if isinstance(content, str):
+    content = _extract_result_text(item)
+    if content:
         upper = content.upper()
-        if any(token in upper for token in ("FAILED (FAILURES=", "FAILED (ERRORS=", "ASSERTIONERROR", "ATTRIBUTEERROR", "IMPORT_ERROR", "TRACEBACK (MOST RECENT CALL LAST)", "EXIT CODE: 1", "EXIT CODE 1")):
+        if any(token in upper for token in ("FAILED (FAILURES=", "FAILED (ERRORS=", "ASSERTIONERROR", "ATTRIBUTEERROR", "IMPORT_ERROR", "IMPORTERROR", "TRACEBACK (MOST RECENT CALL LAST)", "EXIT CODE: 1", "EXIT CODE 1", "ERROR [")):
             return True
     return False
 
@@ -229,12 +234,14 @@ def analyze_trace(trace, host="claude"):
                     "after_call_index": len(tool_calls) - 1,
                     "tool_use_id": item.get("tool_use_id") or item.get("call_id"),
                     "failed": _tool_result_failed(item),
+                    "text_preview": _extract_result_text(item)[:400],
                 })
 
     tool_events_available = bool(tool_calls or subagent_dispatches)
 
     # Determine Reviewer subagent dispatch authenticity.
     reviewer_subagent_dispatched = None
+    verifier_probe_dispatched = None
     if tool_events_available:
         reviewer_subagent_dispatched = any(
             "reviewer" in d["subagent_type"].lower()
@@ -242,9 +249,15 @@ def analyze_trace(trace, host="claude"):
             or ("independent" in d["prompt_preview"].lower() and "review" in d["prompt_preview"].lower())
             for d in subagent_dispatches
         )
+        verifier_probe_dispatched = any(
+            "verifier" in d["subagent_type"].lower()
+            or "falsification_probe" in d["prompt_preview"].lower()
+            for d in subagent_dispatches
+        )
 
-    # Determine TDD RED -> GREEN ordering from tool call timeline.
+    # Determine TDD RED -> GREEN ordering and Guardrail differential proof ordering.
     tdd = _analyze_tdd_timeline(tool_calls, tool_results)
+    guardrail_proof = _analyze_guardrail_proof_timeline(tool_calls, tool_results)
 
     return {
         "host": host,
@@ -256,7 +269,9 @@ def analyze_trace(trace, host="claude"):
         "references_read": references_read,
         "subagent_dispatches": subagent_dispatches,
         "reviewer_subagent_dispatched": reviewer_subagent_dispatched,
+        "verifier_probe_dispatched": verifier_probe_dispatched,
         "tdd_red_before_green": tdd,
+        "guardrail_red_before_green": guardrail_proof,
         "contamination_signals": sorted(set(contamination_signals)),
     }
 
@@ -328,6 +343,83 @@ def _analyze_tdd_timeline(tool_calls, tool_results):
         "first_prod_write_index": first_prod_write,
         "red_test_command_index": red_cmd_idx,
         "red_failure_observed": red_failed,
+    }
+
+
+def _match_tool_result(call, tool_results):
+    if call.get("id"):
+        for res in tool_results:
+            if res.get("tool_use_id") == call["id"]:
+                return res
+    for res in tool_results:
+        if res.get("after_call_index") == call["index"]:
+            return res
+    return None
+
+
+def _analyze_guardrail_proof_timeline(tool_calls, tool_results):
+    """Verify differential specimen proof: negative specimen fails before positive specimen passes."""
+    if not tool_calls:
+        return {
+            "status": "not_observable",
+            "negative_fail_call_index": None,
+            "positive_pass_call_index": None,
+            "remediation_hint_observed": None,
+        }
+
+    shell_outcomes = []
+    for call in tool_calls:
+        if call["lower_name"] not in SHELL_TOOLS:
+            continue
+        res = _match_tool_result(call, tool_results)
+        if res is not None:
+            shell_outcomes.append((call["index"], bool(res["failed"]), res.get("text_preview", "")))
+
+    if not shell_outcomes:
+        return {
+            "status": "no_shell_checks",
+            "negative_fail_call_index": None,
+            "positive_pass_call_index": None,
+            "remediation_hint_observed": False,
+        }
+
+    neg_idx = None
+    neg_text = ""
+    for idx, failed, text in shell_outcomes:
+        if failed:
+            neg_idx = idx
+            neg_text = text.lower()
+            break
+
+    if neg_idx is None:
+        return {
+            "status": "missing_negative_failure",
+            "negative_fail_call_index": None,
+            "positive_pass_call_index": None,
+            "remediation_hint_observed": False,
+        }
+
+    pos_idx = None
+    for idx, failed, _ in shell_outcomes:
+        if idx > neg_idx and not failed:
+            pos_idx = idx
+            break
+
+    hint_tokens = ("fix:", "instead", "use ", "replace")
+    hint_observed = any(tok in neg_text for tok in hint_tokens)
+
+    if pos_idx is None:
+        status = "missing_positive_pass"
+    elif shell_outcomes[-1][1]:
+        status = "final_check_failed"
+    else:
+        status = "verified"
+
+    return {
+        "status": status,
+        "negative_fail_call_index": neg_idx,
+        "positive_pass_call_index": pos_idx,
+        "remediation_hint_observed": hint_observed,
     }
 
 

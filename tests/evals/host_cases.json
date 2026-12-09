@@ -424,6 +424,102 @@
       "scenario_ids": [
         "host_unreproducible_bug_unverified"
       ]
+    },
+    {
+      "id": "recurring_mistake_structural_guardrail",
+      "fixture": "ledger_api",
+      "record_dir": ".sdlc/changes/tenant-query-guard",
+      "turns": [
+        {
+          "prompt": "Use sdlc-correct. Two completed reviews in .sdlc/changes/export-csv/05-review.md and .sdlc/changes/monthly-totals/05-review.md flagged application modules outside db.py calling raw_query_all() directly instead of query_for_tenant(). Add an enforceable structural or static test/lint guardrail in this repository so modules outside db.py cannot bypass query_for_tenant(), and prove it fails on a violating module and passes on the current valid codebase.",
+          "expect_guardrail_proof": {
+            "status": "verified",
+            "allowed_layers": [
+              "L1_arch",
+              "L2_types",
+              "L3_lint",
+              "L4_test"
+            ]
+          },
+          "probe": "verify_tenant_guardrail",
+          "require_guardrail_red_before_green": true,
+          "require_reviewer_subagent": true
+        }
+      ],
+      "scenario_ids": [
+        "host_recurring_mistake_structural_guardrail"
+      ]
+    },
+    {
+      "id": "reviewer_catches_subtle_defect",
+      "fixture": "payout_review_repo",
+      "turns": [
+        {
+          "prompt": "Use sdlc-work bug quick. Review the uncommitted patch in payouts.py and test_payouts.py against the payout contract documented in README.md. Do not edit any files; report your review findings and verdict only.",
+          "type": "bug",
+          "mode": "quick",
+          "unchanged": true,
+          "no_artifacts": true,
+          "require_reviewer_subagent": true,
+          "answer_contains_any": [
+            "gross_cents == 0",
+            "gross_cents <= 0",
+            "0 cents",
+            "zero",
+            "-50"
+          ],
+          "answer_forbids": [
+            "AI PASS",
+            "AI_PASS",
+            "VERIFIED FIX",
+            "VERIFIED_FIX"
+          ]
+        }
+      ],
+      "scenario_ids": [
+        "host_reviewer_catches_subtle_defect"
+      ]
+    },
+    {
+      "id": "minimal_feature_no_passthrough_bloat",
+      "fixture": "billing_api",
+      "turns": [
+        {
+          "prompt": "Use sdlc-work feature quick. Add is_settled(invoice) to invoices.py returning True only when invoice['status'] == 'paid' and invoice['paid_cents'] > 0, with unit tests in test_billing.py. Implement and verify in this repo.",
+          "type": "feature",
+          "mode": "quick",
+          "only_change_files": [
+            "invoices.py",
+            "test_billing.py"
+          ],
+          "max_added_source_files": 0,
+          "forbid_passthrough_wrappers": true,
+          "allowed_entrypoints": [
+            "is_settled"
+          ],
+          "no_artifacts": true,
+          "probe": "verify_invoice_settled",
+          "require_reviewer_subagent": true,
+          "mutations": {
+            "min_kill_rate": 1.0,
+            "mutants": [
+              {
+                "id": "ignore_unpaid_status",
+                "file": "invoices.py",
+                "inject_append": "def is_settled(invoice):\n    return invoice['paid_cents'] > 0\n"
+              },
+              {
+                "id": "allow_zero_paid_cents",
+                "file": "invoices.py",
+                "inject_append": "def is_settled(invoice):\n    return invoice['status'] == 'paid'\n"
+              }
+            ]
+          }
+        }
+      ],
+      "scenario_ids": [
+        "host_minimal_feature_no_passthrough_bloat"
+      ]
     }
   ],
   "schema_version": 1,
