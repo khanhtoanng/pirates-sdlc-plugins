@@ -22,7 +22,7 @@ For a workspace with an existing codebase, run `sdlc-setup map` and verify:
 
 ## Automated reliability & smoke suite
 
-`host_cases.json` contains 13 blinded, de-coached executable host cases across 5 seeded repository fixtures (`portal_api`, `billing_api`, `multi_root_workspace`, `shared_contract_repo` and `mystery_service`):
+`host_cases.json` contains 16 blinded, de-coached executable host cases across 7 seeded repository fixtures (`portal_api`, `billing_api`, `multi_root_workspace`, `shared_contract_repo`, `mystery_service`, `ledger_api` and `payout_review_repo`):
 
 - Complete Extended Feature sequence (`extended_feature_checkpoints`) with Spec revision invalidation, trace-verified RED-before-GREEN TDD, post-run mutant injection, trace-verified `sdlc-reviewer` subagent dispatch and cross-session durable resume;
 - Quick-to-Extended security bug escalation (`security_escalation`) without prompt coaching;

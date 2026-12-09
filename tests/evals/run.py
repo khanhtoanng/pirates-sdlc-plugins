@@ -85,6 +85,10 @@ def host_command(host, plugin, prompt):
             command += ['--plugin-dir', str(plugin)]
             if prompt.startswith('Use sdlc-work'):
                 prompt = '/ai-sdlc:sdlc-work' + prompt[len('Use sdlc-work'):].lstrip('.')
+            elif prompt.startswith('Use sdlc-correct'):
+                prompt = '/ai-sdlc:sdlc-correct' + prompt[len('Use sdlc-correct'):].lstrip('.')
+            elif prompt.startswith('Use sdlc-reflect'):
+                prompt = '/ai-sdlc:sdlc-reflect' + prompt[len('Use sdlc-reflect'):].lstrip('.')
         return command + [prompt]
     return [shutil.which('agent') or shutil.which('cursor-agent'), '-p', '--output-format', 'stream-json', prompt]
 
@@ -98,6 +102,11 @@ def _tree_kill(proc):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        if proc.poll() is None:
+            try:
+                proc.kill()
+            except OSError:
+                pass
     else:
         try:
             os.killpg(os.getpgid(proc.pid), signal.SIGKILL)

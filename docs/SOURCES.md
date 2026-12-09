@@ -23,8 +23,10 @@ These sources informed design principles; this plugin does not claim identical f
 ## Discovery and learning references
 
 - Matt Pocock — Grilling skill: https://www.skills.sh/mattpocock/skills/grilling
+- Dietrich Gebert — Ponytail minimalist coding ladder & `shortcut:` markers: https://github.com/dietrichgebert/ponytail
 - Cursor pstack — Reflect: https://github.com/cursor/plugins/blob/main/pstack/skills/reflect/SKILL.md
 - Cursor pstack — Correct: https://github.com/cursor/plugins/blob/main/pstack/skills/correct/SKILL.md
+- Cursor pstack — Interrogate & Attack the Premise: https://github.com/cursor/plugins/tree/main/pstack/skills
 - Cursor pstack — blinded evaluation playbook: https://github.com/cursor/plugins/blob/main/pstack/skills/poteto-mode/playbooks/eval.md
 
 These sources informed Pirates-owned practices; they are not runtime dependencies.

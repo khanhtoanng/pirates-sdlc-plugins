@@ -27,8 +27,10 @@ Compare alternatives only when the choice materially affects correctness, compat
 
 ## Design and comments
 
+- **Subtract before you add:** Remove dead code, obsolete shims or unused helpers directly touched by the change before layering new logic. Collapse single-caller pass-through wrapper functions and single-value option flags that merely forward arguments without adding a domain boundary or invariant.
 - Follow the repository's existing design conventions first. For meaningful design decisions, consider a named pattern or domain structure only when it solves an observed problem, such as interchangeable strategies, an external-system adapter or complex state transitions. State why it fits, or say **no new pattern is needed**. Never introduce a pattern for its own sake.
 - Comments should explain why, a non-obvious invariant, a public contract or a constraint imposed by an external system. Remove comments that merely narrate the code, stale explanations and commented-out implementations. Keep valid legal headers and useful API/constraint documentation.
+- **Explicit bounded-simplification marker (`shortcut:`):** When an intentional simplification satisfies accepted ACs and documented load today but carries a known envelope limit, mark it inline and in the handoff using `shortcut: <known limit>, <concrete trigger to upgrade>`. Never use `shortcut:` to weaken security, authorization, trust-boundary validation, data-loss prevention or accepted ACs.
 
 ## Keep the change complete and safe
 

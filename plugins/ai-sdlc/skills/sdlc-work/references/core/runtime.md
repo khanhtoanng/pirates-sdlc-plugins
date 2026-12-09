@@ -38,7 +38,8 @@ Do not copy stage checklists, artifact maps, TDD steps or host-specific dispatch
 - Before each handoff, verify the prior role's documented exit conditions, required evidence, scope and current source/snapshot. A role's READY is a proposal; the Coordinator validates it.
 - Recheck authority, excluded roots and material unknowns at every transition and after resume.
 - Any relevant code or source change invalidates affected verification. A change after review requires fresh verification and independent review.
-- Repair cap (all modes): after at most three Developer-repair → fresh-review cycles that end in `CHANGES_REQUESTED`, stop and return NEEDS_DECISION to the owner.
+- Coordinator-mediated falsification probe: when Reviewer returns `BLOCKED` with a `FALSIFICATION_PROBE` specification in Standard or Extended (or for a Critical security/data-integrity ambiguity in Quick), the Coordinator may dispatch one bounded read-only `verifier` worker check against the identical SHA-256-pinned snapshot and re-dispatch a fresh independent Reviewer with the recorded probe command and output without counting against the repair cap.
+- Repair cap (all modes): after at most three Developer-repair → fresh-review cycles that end in `CHANGES_REQUESTED`, stop and return NEEDS_DECISION to the owner. Before starting repair cycle 2 or 3, Developer must record a **Premise Reset** identifying and testing the shared assumption of the prior failed attempt(s), routing back to Architect if the plan's design premise is falsified.
 - AI_PASS is evidence from a fresh independent Reviewer for the exact identified snapshot; it is not human acceptance, merge or deployment authorization.
 
 ## Status vocabulary

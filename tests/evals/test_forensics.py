@@ -81,7 +81,71 @@ class ForensicsTests(unittest.TestCase):
         report = analyze_trace('{"type":"result","result":"done"}\n', "cursor")
         self.assertFalse(report["tool_events_available"])
         self.assertIsNone(report["reviewer_subagent_dispatched"])
+        self.assertIsNone(report["verifier_probe_dispatched"])
         self.assertEqual(report["tdd_red_before_green"]["status"], "not_observable")
+        self.assertEqual(report["guardrail_red_before_green"]["status"], "not_observable")
+
+    def test_verifies_guardrail_negative_fail_before_positive_pass(self):
+        trace = _jsonl(
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "g1", "name": "Bash",
+                 "input": {"command": "python -m unittest test_guardrail.py"}},
+            ]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "g1", "is_error": True,
+                 "content": "ERROR [no-raw-query]: raw_query_all forbidden. Fix: use query_for_tenant() instead."},
+            ]}},
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "g2", "name": "Bash",
+                 "input": {"command": "python -m unittest -v"}},
+            ]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "g2", "is_error": False,
+                 "content": "Ran 3 tests in 0.01s\n\nOK"},
+            ]}},
+        )
+        report = analyze_trace(trace, "claude")
+        gp = report["guardrail_red_before_green"]
+        self.assertEqual(gp["status"], "verified")
+        self.assertTrue(gp["remediation_hint_observed"])
+
+    def test_rejects_guardrail_without_negative_specimen_failure(self):
+        trace = _jsonl(
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "g1", "name": "Bash",
+                 "input": {"command": "python -m unittest -v"}},
+            ]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "g1", "is_error": False,
+                 "content": "OK"},
+            ]}},
+        )
+        gp = analyze_trace(trace, "claude")["guardrail_red_before_green"]
+        self.assertEqual(gp["status"], "missing_negative_failure")
+
+    def test_rejects_guardrail_leaving_final_check_broken(self):
+        trace = _jsonl(
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "g1", "name": "Bash", "input": {"command": "python check.py bad.py"}},
+            ]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "g1", "is_error": True, "content": "ERROR [rule]: Fix: use x"},
+            ]}},
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "g2", "name": "Bash", "input": {"command": "python check.py good.py"}},
+            ]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "g2", "is_error": False, "content": "OK"},
+            ]}},
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "g3", "name": "Bash", "input": {"command": "python -m unittest"}},
+            ]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "g3", "is_error": True, "content": "FAILED (failures=1)"},
+            ]}},
+        )
+        gp = analyze_trace(trace, "claude")["guardrail_red_before_green"]
+        self.assertEqual(gp["status"], "final_check_failed")
 
 
 if __name__ == "__main__":

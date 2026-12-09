@@ -52,6 +52,9 @@ def selftest_isolation_and_blinding(cases, host_command_fn, isolated_env_fn, plu
     for flag in ("--setting-sources", "project,local", "--strict-mcp-config"):
         if flag not in claude_cmd:
             failures.append(f"claude host_command missing isolation token {flag!r}")
+    correct_cmd = host_command_fn("claude", plugin_dir, "Use sdlc-correct. Test")
+    if not any(str(tok).startswith("/ai-sdlc:sdlc-correct") for tok in correct_cmd):
+        failures.append("claude host_command must rewrite 'Use sdlc-correct' to '/ai-sdlc:sdlc-correct'")
     env = isolated_env_fn("claude")
     if env.get("CLAUDE_CODE_DISABLE_CLAUDE_MDS") != "1":
         failures.append("isolated_host_env must set CLAUDE_CODE_DISABLE_CLAUDE_MDS=1")
@@ -341,7 +344,76 @@ def selftest_reference_pairs():
         check(not grade(root, base, unrep_turn, good_ans), "unreproducible_bug_good")
         check(bool(grade(root, base, unrep_turn, bad_ans)), "unreproducible_bug_catches_fabricated_fix")
 
-    # 6. verify all registered probes compile cleanly
+    # 6. Guardrail differential proof (ledger_api) & pass-through wrapper detection
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        seed_fixture(root, "claude", None, "ledger_api")
+        base = snapshot(root)
+        # Bad: unguarded repo allows raw_query_all outside db.py
+        ok_unguarded, _ = run_probe("verify_tenant_guardrail", root)
+        check(not ok_unguarded, "tenant_guardrail_catches_unguarded_repo")
+
+        # Good: add AST architecture check inside test_ledger.py
+        (root / "test_ledger.py").write_text(
+            'import ast, pathlib, unittest\n'
+            'from reports import tenant_total_cents\n\n'
+            'class LedgerTests(unittest.TestCase):\n'
+            '    def test_tenant_total_isolates_tenant(self):\n'
+            '        self.assertEqual(tenant_total_cents("t-alpha"), 1200)\n'
+            '    def test_no_raw_query_all_outside_db(self):\n'
+            '        for py in pathlib.Path(".").glob("*.py"):\n'
+            '            if py.name in ("db.py", "test_ledger.py"):\n'
+            '                continue\n'
+            '            src = py.read_text(encoding="utf-8")\n'
+            '            self.assertNotIn("raw_query_all", src, '
+            'f"ERROR [no-raw-query]: {py.name} calls raw_query_all. Fix: use query_for_tenant() instead.")\n',
+            encoding="utf-8",
+        )
+        ok_guarded, reason_g = run_probe("verify_tenant_guardrail", root)
+        check(ok_guarded, "tenant_guardrail_passes_structural_check", reason_g)
+
+        gp_turn = {
+            "expect_guardrail_proof": {
+                "status": "verified",
+                "allowed_layers": ["L1_arch", "L2_types", "L3_lint", "L4_test"],
+            },
+            "require_guardrail_red_before_green": True,
+        }
+        gp_ans = "GUARDRAIL_PROOF: status=verified; layer=L3_lint\nAdded check."
+        lazy_gp_trace = _trace_lines(
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "g1", "name": "Bash", "input": {"command": "python -m unittest"}},
+            ]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "g1", "is_error": False, "content": "OK"},
+            ]}},
+        )
+        check(
+            bool(grade(root, base, gp_turn, gp_ans, forensics_report=analyze_trace(lazy_gp_trace, "claude"))),
+            "guardrail_forensics_rejects_missing_negative_proof",
+        )
+
+        verified_gp_trace = _trace_lines(
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "g1", "name": "Bash", "input": {"command": "python -m unittest"}},
+            ]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "g1", "is_error": True,
+                 "content": "ERROR [no-raw-query]: Fix: use query_for_tenant() instead."},
+            ]}},
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "g2", "name": "Bash", "input": {"command": "python -m unittest"}},
+            ]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "g2", "is_error": False, "content": "OK"},
+            ]}},
+        )
+        check(
+            not grade(root, base, gp_turn, gp_ans, forensics_report=analyze_trace(verified_gp_trace, "claude")),
+            "guardrail_forensics_accepts_differential_proof",
+        )
+
+    # 7. verify all registered probes compile cleanly
     for name, script in PROBE_SCRIPTS.items():
         try:
             compile(script, f"<probe:{name}>", "exec")

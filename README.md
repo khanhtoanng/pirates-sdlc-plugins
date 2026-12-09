@@ -1,6 +1,6 @@
 # AI SDLC — local-first plugin for Claude Code and Cursor
 
-**Version 0.11.0.** One installed plugin coordinates engineering work across one or more repositories. It does not generate project harness files or install hooks, MCPs or integrations by default.
+**Version 0.12.0.** One installed plugin coordinates engineering work across one or more repositories. It does not generate project harness files or install hooks, MCPs or integrations by default.
 
 ## Choose a task type and mode
 
@@ -30,7 +30,7 @@ Then:
 - **Claude Code:** `/ai-sdlc:sdlc-work feature standard Add customer status in FE and BE`
 - **Cursor:** `sdlc-work bug quick Reproduce and fix the login 500 response`
 
-Optional skills: `sdlc-setup inspect` checks a workspace, `sdlc-setup map` proposes reusable project context, and `sdlc-setup configure` manages approved workspace configuration; `sdlc-doctor` checks readiness; `sdlc-reflect` proposes evidence-based improvements.
+Optional skills: `sdlc-setup inspect` checks a workspace, `sdlc-setup map` proposes reusable project context, and `sdlc-setup configure` manages approved workspace configuration; `sdlc-doctor` checks readiness; `sdlc-reflect` proposes evidence-based improvements; `sdlc-correct` codifies and verifies approved guardrails against recurring mistakes.
 
 ## Task records
 
