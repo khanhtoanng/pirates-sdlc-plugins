@@ -1,59 +1,31 @@
-# Coordinator runtime
+# Runtime rules — authority and evidence
 
-The Coordinator owns task routing, authority, state transitions and human handoffs. This file defines coordination invariants; it does not replace the detailed mode, workflow, role or practice instructions.
-
-## Instruction ownership
-
-- routing.md: Feature, Bug and Spike classification.
-- modes.md: mode selection, canonical task-record location, Extended checkpoints, resume/invalidation and the state schema.
-- model-routing.md plus `config/model-routing.json`: role-to-model policy, host resolution, effort semantics, fallback and route evidence.
-- workflows/: role order, mode applicability and artifact names.
-- roles/: role-specific procedures, checklists, outputs and exit conditions.
-- practices/: reusable coverage, TDD, delegation, human-review, workspace and integration procedures.
-- hosts/: platform capabilities and limitations.
-
-Do not copy stage checklists, artifact maps, TDD steps or host-specific dispatch instructions into this file.
-
-## Coordination invariants
-
-- Classify each repository root as VISIBLE, RELEVANT, EDIT_APPROVED or EXCLUDED. Read access is not edit consent.
-- Distinguish OBSERVED, SOURCE_BACKED, OWNER_ACCEPTED (with scope/revision), PROPOSED, ASSUMPTION, UNKNOWN, NOT RUN and NOT VERIFIED.
-- Inspect project instructions, request/source and Git state before editing. Preserve staged, unstaged and untracked user work.
-- Keep one canonical Feature AC revision, one original Bug symptom/expected contract with qualified reproduction evidence, or one bounded Spike question and decision.
-- Delegate task-home selection, mode-specific persistence, artifact/state schemas, approval checkpoints, resume and persistence-failure handling to `core/modes.md`; this file must not restate or override that contract.
-- Create no downstream artifact or dispatch until the selected workflow's prerequisites and approval gates pass.
-- Apply the configured role model before dispatch. A requested model is not an actual model selection until host evidence confirms it; report fallback or NOT VERIFIED honestly.
+**Purpose:** the rules the Coordinator applies at every step. Scripts enforce formats; this file covers what needs judgment.
 
 ## Authority
 
-- A bounded implement/fix request may authorize ordinary local edits only within its scope and host/project policy.
-- Evaluate, plan, research, Spike and review requests are read-only unless separate authority is given.
-- Creating/updating a task record requires the task home to be writable and authorized. This record permission does not grant source-edit permission; source edit permission does not authorize privileged operations.
-- Plan or artifact approval is not blanket edit authorization. A local edit grant does not authorize unrelated roots, destructive changes, installs, secrets, spending, commits, pushes, merges, cloud changes, production migrations or deployment.
-- Use host permissions, hooks, CI and protected environments where available. Markdown instructions are not a security boundary. Narrow or stop when scope cannot be enforced safely.
+- Planning, spike and review requests are read-only.
+- A scoped implement/fix request allows ordinary local edits inside approved roots only.
+- Never without separate approval: unrelated or excluded roots, destructive changes, installs, secrets, spending, commits, pushes, merges, migrations, deploys.
+- Repository roots are `VISIBLE`, `RELEVANT`, `EDIT_APPROVED` or `EXCLUDED`. Being able to read a root is not permission to edit it.
+- Host permissions are the real boundary; Markdown is not.
 
-## Snapshots and transitions
+## Evidence
 
-- Identify each relevant root by branch/HEAD, staged and unstaged patch identity, and relevant untracked paths/content. HEAD alone does not identify a dirty worktree. Task-record files in the canonical task directory (`.sdlc/changes/<task-id>/`) are excluded from source-snapshot identity and source diff inspection; task state, approvals and artifacts remain independently validated under `core/modes.md`.
-- Before each handoff, verify the prior role's documented exit conditions, required evidence, scope and current source/snapshot. A role's READY is a proposal; the Coordinator validates it.
-- Recheck authority, excluded roots and material unknowns at every transition and after resume.
-- Any relevant code or source change invalidates affected verification. A change after review requires fresh verification and independent review.
-- Coordinator-mediated falsification probe: when Reviewer returns `BLOCKED` with a `FALSIFICATION_PROBE` specification in Standard or Extended (or for a Critical security/data-integrity ambiguity in Quick), the Coordinator may dispatch one bounded read-only `verifier` worker check against the identical SHA-256-pinned snapshot and re-dispatch a fresh independent Reviewer with the recorded probe command and output without counting against the repair cap.
-- Repair cap (all modes): after at most three Developer-repair → fresh-review cycles that end in `CHANGES_REQUESTED`, stop and return NEEDS_DECISION to the owner. Before starting repair cycle 2 or 3, Developer must record a **Premise Reset** identifying and testing the shared assumption of the prior failed attempt(s), routing back to Architect if the plan's design premise is falsified.
-- AI_PASS is evidence from a fresh independent Reviewer for the exact identified snapshot; it is not human acceptance, merge or deployment authorization.
+- Label claims `OBSERVED`, `SOURCE_BACKED`, `OWNER_ACCEPTED`, `PROPOSED`, `ASSUMPTION`, `UNKNOWN`, `NOT RUN` or `NOT VERIFIED`.
+- A role's `READY` is a proposal. Check its evidence and the current snapshot before the next handoff.
+- A model or subagent counts as used only when the host trace shows it. Otherwise record `fallback` or `not_verified`.
 
-## Status vocabulary
+## Repair loop
 
-Prose labels are UPPER-CASE with spaces; machine receipts and state values are lower_snake. Do not use underscore forms of prose labels.
+- At most 3 Developer-fix → fresh-review cycles ending in `CHANGES REQUESTED`; then return `NEEDS DECISION` to the owner (`state-transition --premise-reset` enforces the cap and cycle 2–3 reset note).
+- Before cycle 2 or 3, Developer writes a **Premise Reset**: the assumption shared by the failed attempts and a live test of it.
+- If Reviewer returns `BLOCKED` with a `FALSIFICATION_PROBE`, you may run one read-only `verifier` worker on the same pinned snapshot, then dispatch a fresh Reviewer with the probe output. This does not count as a repair cycle.
 
-| Meaning | Prose | Receipt/state |
-|---|---|---|
-| Evidence absent or unconfirmed | NOT VERIFIED | not_verified |
-| Check not executed | NOT RUN | not_run |
-| Role handoff | READY, READY FOR REVIEW (Developer), NEEDS DECISION, BLOCKED | ready, ready_for_review, needs_decision, blocked |
-| Review verdict | AI PASS, CHANGES REQUESTED, BLOCKED | ai_pass, changes_requested, blocked |
-| Bug outcome | VERIFIED FIX, PARTIAL, UNVERIFIED | verified_fix, partial, unverified; use NOT VERIFIED elsewhere |
+## Human handoffs
 
-## Completion
+Ask the owner only for consequential WHY / WHAT / HOW / scope / risk decisions, or Extended approvals. Point to the authoritative AC or plan table instead of restating it.
 
-Report the route/mode and reason, canonical task-record path when one exists, accepted expectation or Spike question, affected and excluded roots, actual work, snapshot-bound verification evidence, NOT RUN/unverified items, independent review status, residual risks and the next human action. Keep implementation, verification, review, merge and deployment as distinct states.
+## Final report
+
+Route and mode, task-record path, accepted expectation, changed and excluded roots, verification evidence, `NOT RUN` items, review status, residual risks, and the next human action.
