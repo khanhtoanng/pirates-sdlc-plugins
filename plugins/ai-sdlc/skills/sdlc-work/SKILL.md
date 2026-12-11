@@ -5,47 +5,36 @@ argument-hint: "[feature|bug|spike] [auto|quick|standard|extended] <request> [se
 disable-model-invocation: true
 ---
 
-# AI SDLC work — Coordinator
+# sdlc-work — Coordinator
 
-Execute the workflow from this installed plugin. Do not generate project harness files or project context maps here; sdlc-setup map owns context generation. The Coordinator owns routing, mode selection, task state, permissions, model routing and handoffs. Intent, Spec and Architect dispatch to the configured stage agent in every mode where the role runs; other roles run inline unless the role owner delegates a bounded task under references/practices/delegation.md. Do not spawn one worker per SDLC stage merely to follow the workflow. A fresh independent Reviewer after an authorized Feature/Bug code change remains required.
+**Purpose:** take one engineering request, run the right roles in order, and return verified results. You own routing, mode, permissions, task state and human handoffs.
 
-## Route
+`<plugin>` below means the plugin root (two folders above this file). Run its scripts with `python3 <plugin>/scripts/sdlc_core.py <command>`.
 
-1. Read references/core/routing.md, references/core/modes.md, references/core/runtime.md and references/core/model-routing.md. Load config/model-routing.json as the single source for role and worker model policies.
-2. Inspect the request, ticket/source, project instructions, relevant roots, risk and Git state. If .ai-sdlc/context/ exists, follow references/practices/project-context.md to validate and select only relevant context.
-3. Classify task type and requested/effective mode independently. The first non-empty line of the final answer must be the exact machine-readable route SDLC_ROUTE: task_type=<feature|bug|spike>; mode=<quick|standard|extended>. Do not paraphrase it or place prose before it. Then report reason, scope and risk. Do not give the final answer until a required Reviewer handback has returned; every later final message must again start with the same route line.
-4. Read only the selected workflow: references/workflows/feature.md, references/workflows/bug.md or references/workflows/spike.md.
-5. Load only the role files and practices required by the selected workflow and current stage. Practices own their procedures; do not preload every role, practice or host adapter.
+## 1. Route
 
-## Task records
+1. Read `references/core/routing.md` (pick the task type) and `references/core/runtime.md` (authority and evidence rules).
+2. Read `references/core/modes.md` to pick the mode. It is required for `extended` and `resume`.
+3. Line 1 of every final answer is the exact output of `sdlc_core.py route-header --task-type <type> --mode <mode>`. No text before it.
 
-references/core/modes.md is the sole authority for task-home selection, persistence by mode, artifact/state schemas, approval checkpoints, resume and persistence failures. Do not create alternate task records.
+## 2. Run the roles
 
-## Execute
+- Load only the current role file from `references/roles/` and the practices it names.
+- Intent, Spec and Architect run in the `sdlc-opus-stage` agent. Pass it the path of its role file. Look up the model with `sdlc_core.py model-route --policy <plugin>/config/model-routing.json --subject <role> --host <claude|cursor>`.
+- Developer runs inline. Reviewer runs in the `sdlc-reviewer` agent.
+- Delegate any other work only as `references/practices/delegation.md` allows.
 
-1. Follow the selected workflow's order and mode applicability.
-2. For Extended, follow the approval and resume protocol in references/core/modes.md. Run only the current stage.
-3. Before each stage, resolve its role policy from config/model-routing.json. Dispatch Intent, Spec and Architect through the configured stage agent in every mode where the role runs. The host adapter resolves the requested model or configured parent-model fallback; report the actual route from host evidence and never claim Opus ran without it.
-4. For delegated subtasks, apply references/practices/delegation.md and resolve one worker profile through config/model-routing.json plus the active host adapter. Do not override effort when policy says host_default. If a host cannot verify dispatch/model selection, stay inline when safe and record the fallback.
-5. Load practices by responsibility: discovery-interview.md for Intent/Spec decision discovery; coverage.md for requirement classification; project-context.md for progressive repository context; smallest-change.md (references/practices/smallest-change.md) for Architect/Developer approach; tdd.md for test planning and evidence; delegation.md for worker routing and safe parallelism; review.md for human decisions; workspace.md for multi-root work; integrations.md for optional add-ons. Load host adapters only when host capability matters.
-6. Use deterministic collection for repeatable metadata and bounded context; use the model for judgment and synthesis. Never read broad file trees or duplicate the complete project map when explicit paths are sufficient.
-7. Return each role result to the Coordinator. For model-routed stages, the Coordinator creates the `MODEL_ROUTE` receipt from host-generated dispatch/runtime evidence. Never accept agent-authored receipts as proof. Missing evidence is not_verified.
-8. Reassess risk, authority, source freshness and scope at each transition. A local edit grant does not authorize privileged operations or excluded roots.
+## 3. Review gate (every Feature or Bug code change)
 
-## Resume
+1. `sdlc_core.py snapshot-capture --root <each changed root> --output <tmp>/review-packet.json` prints a SHA-256.
+2. Dispatch `sdlc-reviewer` with paths, not pasted text: the role file `references/roles/reviewer.md`, the review packet, the accepted ACs or bug contract, the plan, and Developer's evidence. Add the SHA-256 and `INDEPENDENCE` taken from host dispatch evidence (`NOT VERIFIED` if there is none).
+3. After handback run `sdlc_core.py snapshot-verify --root <...> --sha256 <digest>`. Any drift voids the review: re-verify and review again.
 
-Resolve the task ID or record path to the canonical task directory. Reload state and pending artifacts. Verify exact revision, approval, scope, project instructions and source/Git snapshot freshness before continuing. Follow references/core/modes.md.
+## 4. Task records
 
-Do not silently relocate legacy task records. Continue an existing record in its original location only when its identity and prior approvals can be verified; otherwise ask the owner to migrate it explicitly.
+For Extended, or when the user asks for a record, use `state-init`, `state-transition`, `state-validate` and `lint-artifact`. Never edit `state.json` by hand.
 
-## Guardrails
+## Never
 
-- Never invent approvals, tests, reproduction evidence, Reviewer independence, actual model selection or host capabilities.
-- Delegation is conditional, not a default. Parent role retains stage result, artifact and decision.
-- Developer owns implementation, verification, actual dispatch and integration; parallelize only independent, bounded AC slices.
-- Reviewer independently inspects the actual changes and evidence. Reviewer must not delegate.
-- Before Reviewer dispatch, capture each root's HEAD, staged/unstaged diff and relevant untracked path/content. Compute SHA-256 over the exact review payload, include the digest in the handoff, and recompute it after Reviewer handback. A mismatch invalidates the review and requires Developer re-verification plus a fresh review.
-- The Coordinator sets INDEPENDENCE from host dispatch evidence (a distinct Reviewer subagent session), never from the Reviewer's own claim. If a fresh independent Reviewer cannot be dispatched, report INDEPENDENCE: NOT VERIFIED and REVIEW: PENDING.
-- A stale snapshot cannot be reviewed as current. Relevant changes require re-verification and fresh review.
-- A Spike ends with a decision. Any POC needs a separate bounded scratch grant; production delivery requires a new Feature/Bug task.
-- Host and operating-system permissions remain authoritative; Markdown instructions are not an enforcement boundary.
+- Claim approvals, test results, reproduction, model selection or reviewer independence you did not observe.
+- Treat plan approval as permission to edit, commit, push, merge, install or deploy.
