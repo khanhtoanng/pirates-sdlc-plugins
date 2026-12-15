@@ -16,7 +16,8 @@ SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".keystore"}
 
 def is_sensitive(path):
     parts = {part.lower() for part in path.parts}
-    return bool(parts & SENSITIVE_PARTS) or path.suffix.lower() in SENSITIVE_SUFFIXES
+    return (bool(parts & SENSITIVE_PARTS) or path.suffix.lower() in SENSITIVE_SUFFIXES
+            or any(part.startswith(".env.") for part in parts))
 
 
 def git_info(root, paths):
@@ -36,7 +37,7 @@ def git_info(root, paths):
                 "selected_paths_status": None}
 
 
-def collect_context(root, paths, max_bytes=24000):
+def collect_context(root, paths, max_bytes=24000, *, require_complete=False):
     root = Path(root).resolve()
     if max_bytes < 1:
         raise ValueError("max_bytes must be positive")
@@ -57,7 +58,7 @@ def collect_context(root, paths, max_bytes=24000):
         resolved = candidate.resolve()
         if root not in resolved.parents and resolved != root:
             raise ValueError(f"path escapes selected root: {raw_path}")
-        if is_sensitive(relative):
+        if is_sensitive(relative) or is_sensitive(resolved.relative_to(root)):
             skipped.append({"path": relative.as_posix(), "reason": "sensitive_path"})
             continue
         if not candidate.is_file():
@@ -92,6 +93,11 @@ def collect_context(root, paths, max_bytes=24000):
             break
 
     included_paths = [item["path"] for item in files]
+    if require_complete:
+        complete = {item["path"] for item in files if not item["truncated"]}
+        missing = sorted({Path(path).as_posix() for path in paths} - complete)
+        if missing:
+            raise ValueError(f"incomplete context: {missing}. Check skipped paths or split the task.")
     return {
         "schema_version": 1,
         "root_name": root.name,
@@ -110,10 +116,12 @@ def main():
                         help="explicit repository-relative file path; repeat as needed")
     parser.add_argument("--max-bytes", type=int, default=24000,
                         help="total UTF-8 file content budget (default: 24000)")
+    parser.add_argument("--require-complete", action="store_true",
+                        help="fail before writing if any requested file is absent, skipped or truncated")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
-        packet = collect_context(args.root, args.path, args.max_bytes)
+        packet = collect_context(args.root, args.path, args.max_bytes, require_complete=args.require_complete)
         output = args.output.expanduser().resolve()
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(packet, indent=2, ensure_ascii=False) + "\n",

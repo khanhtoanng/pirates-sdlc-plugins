@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.0-rc.2 — scaffold and review checks (unreleased)
+
+- Add manual `sdlc-scaffold` and a read-only CLI for checking approved new paths, collisions and copied files in a single root.
+- Require an explicit independent pass for greenfield review submission. Re-check scaffold output on Implementation and Review submission and approval.
+
+## 0.13.0-rc.1 — greenfield pilot (unreleased)
+
+- Add three manual skills and an opt-in [Extended Feature profile](GREENFIELD.md) with stage file hashes and cross-table acceptance checks.
+- Support review before the first Git commit, reject broken revisions and block sensitive tracked diffs. Exclude environment variants from context and learning. Offer complete-only context packets.
+- Discover both unit suites in CI and run offline evaluator self-tests.
+
 ## 0.12.0 — closed-loop guardrails, simplification receipts and adversarial review probes
 
 - Added the explicit opt-in `sdlc-correct` skill and `scripts/collect_lessons.py` to convert recurring evidenced mistakes ($\ge 2$ independent local `.sdlc/changes/*` occurrences or 1 critical safety failure) into verified guardrails while keeping `sdlc-reflect` strictly proposal-only.

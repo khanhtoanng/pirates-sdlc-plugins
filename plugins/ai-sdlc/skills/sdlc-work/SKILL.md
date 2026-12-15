@@ -17,6 +17,8 @@ disable-model-invocation: true
 2. Read `references/core/modes.md` to pick the mode. It is required for `extended` and `resume`.
 3. Line 1 of every final answer is the exact output of `sdlc_core.py route-header --task-type <type> --mode <mode>`. No text before it.
 
+On resume, if the saved state has `greenfield: true`, apply the [greenfield procedure](references/core/greenfield.md) throughout. Preserve any pending human checkpoint.
+
 ## 2. Run the roles
 
 - Load only the current role file from `references/roles/` and the practices it names.

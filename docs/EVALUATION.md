@@ -4,7 +4,7 @@
 
 ## Offline CI (`.github/workflows/validate.yml`)
 
-Every push runs bytecode compilation, `tests/validate.py`, `tests/test_sdlc_core.py`, `tests/test_model_routing.py`, `tests/test_context_bundle.py`, `tests/test_collect_lessons.py`, all `tests/evals/test_*.py` suites, `tests/evals/run.py --selftest`, `tests/evals/blind_judge.py --selftest-offline`, and `tests/evals/score.py --self-test`.
+Every push runs bytecode compilation, `tests/validate.py`, `tests/test_sdlc_core.py`, `tests/test_greenfield.py`, `tests/test_model_routing.py`, `tests/test_context_bundle.py`, `tests/test_collect_lessons.py`, all `tests/evals/test_*.py` suites, `tests/evals/run.py --selftest`, `tests/evals/blind_judge.py --selftest-offline`, and `tests/evals/score.py --self-test`.
 
 ## Opt-in live host benchmarks
 

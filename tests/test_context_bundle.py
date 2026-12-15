@@ -1,3 +1,4 @@
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -5,9 +6,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parents[1] / "plugins/ai-sdlc/scripts"
 sys.path.insert(0, str(SCRIPT_DIR))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_context import collect_context
-from test_collect_lessons import CollectLessonsTests  # noqa: F401 - included in CI unittest discovery
 
 
 class ContextBundleTests(unittest.TestCase):
@@ -29,6 +28,35 @@ class ContextBundleTests(unittest.TestCase):
             packet = collect_context(root, ["large.txt"], max_bytes=12)
             self.assertEqual(packet["included_content_bytes"], 12)
             self.assertTrue(packet["files"][0]["truncated"])
+
+    def test_required_inputs_fail_before_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "first").write_bytes(b"abc")
+            (root / "last").write_bytes(b"xyz")
+            for budget, second in ((2, "last"), (3, "last"), (6, "missing"), (6, ".env")):
+                result = subprocess.run([
+                    sys.executable, SCRIPT_DIR / "build_context.py", "--root", root,
+                    "--path", "first", "--path", second, "--max-bytes", str(budget),
+                    "--require-complete", "--output", root / "packet.json",
+                ], text=True, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("incomplete context", result.stderr)
+                self.assertFalse((root / "packet.json").exists())
+            packet = collect_context(root, ["first", "last"], max_bytes=6, require_complete=True)
+            self.assertEqual(len(packet["files"]), 2)
+
+    def test_context_does_not_read_sensitive_directory_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "secrets").mkdir()
+            (root / "secrets/key.txt").write_text("omit")
+            try:
+                (root / "docs").symlink_to(root / "secrets", target_is_directory=True)
+            except OSError:
+                self.skipTest("Symlinks unavailable")
+            with self.assertRaisesRegex(ValueError, "incomplete context"):
+                collect_context(root, ["docs/key.txt"], require_complete=True)
 
     def test_rejects_parent_traversal(self):
         with tempfile.TemporaryDirectory() as tmp:
