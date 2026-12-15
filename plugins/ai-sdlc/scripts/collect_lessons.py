@@ -26,7 +26,8 @@ STOP_TOKENS = {
 
 def is_sensitive(path):
     parts = {part.lower() for part in path.parts}
-    return bool(parts & SENSITIVE_PARTS) or path.suffix.lower() in SENSITIVE_SUFFIXES
+    return (bool(parts & SENSITIVE_PARTS) or path.suffix.lower() in SENSITIVE_SUFFIXES
+            or any(part.startswith(".env.") for part in parts))
 
 
 def _resolve_inside_root(root, rel_path):

@@ -142,7 +142,8 @@ class SnapshotPacket:
 
 def is_sensitive_path(rel_path: Path) -> bool:
     parts = {part.lower() for part in rel_path.parts}
-    return bool(parts & SENSITIVE_PARTS) or rel_path.suffix.lower() in SENSITIVE_SUFFIXES
+    return (bool(parts & SENSITIVE_PARTS) or rel_path.suffix.lower() in SENSITIVE_SUFFIXES
+            or any(part.startswith(".env.") for part in parts))
 
 
 def _safe_inside_root(root: Path, rel: Path) -> Path:
@@ -383,8 +384,13 @@ def init_task_state(
     mode_reason: str = "explicit",
     request_ref: str = "user_request",
     edit_scope: list[str] | None = None,
+    *,
+    greenfield: bool = False,
 ) -> Path:
     _validate_task_id(task_id)
+    if greenfield and (task_type, mode) != ("feature", "extended"):
+        raise ValueError(LintViolation("GREENFIELD_ROUTE", "Invalid greenfield route",
+                                       "Use --task-type feature --mode extended").format())
     if task_type not in STAGE_ARTIFACTS:
         raise ValueError(
             LintViolation(
@@ -439,8 +445,197 @@ def init_task_state(
         "edit_scope": edit_scope or [],
         "stages": stages,
     }
+    if greenfield:
+        payload["greenfield"] = True
     state_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return state_path
+
+
+def _stage_files(task_dir: Path, stage: str) -> dict[str, str]:
+    """Pin the canonical artifact plus the entire optional stage evidence directory."""
+    base = task_dir / "evidence"
+    folder = base / stage
+    artifact = task_dir / dict(STAGE_ARTIFACTS["feature"])[stage]
+    paths = [artifact]
+    for directory in (base, folder):
+        if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+            raise ValueError(f"Expected a real directory at {directory.name}")
+    if folder.exists():
+        # Inspect each entry before descending. An unreadable directory must fail closed.
+        pending = [folder]
+        while pending:
+            for path in sorted(pending.pop().iterdir()):
+                rel = path.relative_to(task_dir)
+                if path.is_symlink() or is_sensitive_path(rel) or ".git" in rel.parts:
+                    raise ValueError(f"Excluded evidence path {rel}")
+                if path.is_dir():
+                    pending.append(path)
+                else:
+                    paths.append(path)
+    hashes = {}
+    for path in paths:
+        rel = path.relative_to(task_dir).as_posix()
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Expected regular file {rel}")
+        hashes[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return hashes
+
+
+def _check_pins(task_dir: Path, stages: dict, names: list[str]) -> list[LintViolation]:
+    for name in names:
+        entry = stages[name]
+        if entry["status"] not in ("awaiting_human_approval", "approved"):
+            continue
+        try:
+            live = _stage_files(task_dir, name)
+            pinned = entry.get("files_sha256") or {}
+            if live == pinned:
+                continue
+            if isinstance(pinned, dict):
+                changed = sorted(key for key in live.keys() | pinned.keys() if live.get(key) != pinned.get(key))
+                reason = f"changed files {changed[:5]}"
+            else:
+                reason = "invalid file hashes"
+        except (ValueError, OSError) as exc:
+            reason = str(exc)
+        return [LintViolation("EVIDENCE_DRIFT", f"{name} r{entry['revision']}: {reason}",
+                              f"Restore the files or reopen {name} with --status in_progress --bump-revision")]
+    return []
+
+
+def _table_rows(text: str, section: str) -> list[str]:
+    marker = f"## {section}"
+    if marker not in text:
+        return []
+    body = re.split(r"\n##\s+", text.split(marker, 1)[1], maxsplit=1)[0]
+    rows = [line for line in body.splitlines() if line.strip().startswith("|")
+            and not re.match(r"^\|\s*[-:]+", line.strip())]
+    return rows[1:]
+
+
+SCAFFOLD_MANIFEST = "evidence/plan/scaffold.json"
+
+
+def _scaffold_files(task_dir: Path, pins: dict[str, str]) -> dict[str, str | None]:
+    """An optional Plan attachment lists new paths and exact copies. Never execute its contents."""
+    try:
+        entries = json.loads((task_dir / SCAFFOLD_MANIFEST).read_text(encoding="utf-8"))
+        if not isinstance(entries, list) or not entries:
+            raise ValueError("Expected a nonempty array")
+        plan = (task_dir / "03-plan.md").read_text(encoding="utf-8")
+        tasks = "\n".join(_table_rows(plan, "Implementation tasks"))
+        files = {}
+        targets = set()
+        for entry in entries:
+            if not isinstance(entry, dict) or set(entry) not in ({"path"}, {"path", "from"}):
+                raise ValueError("Each entry needs path and optionally from")
+            dest = entry["path"]
+            for name in entry.values():
+                if (not isinstance(name, str) or not name or name.strip() != name
+                        or any(c in name for c in "\\:\r\n\x00") or Path(name).is_absolute()
+                        or Path(name).as_posix() != name or not Path(name).parts
+                        or any(p.lower() in {"..", ".git", ".sdlc"} for p in Path(name).parts)
+                        or is_sensitive_path(Path(name))):
+                    raise ValueError(f"Invalid relative path {name!r}")
+            folded = dest.casefold()
+            if any(folded == p or folded.startswith(p + "/") or p.startswith(folded + "/") for p in targets):
+                raise ValueError(f"Overlapping target {dest}")
+            targets.add(folded)
+            if not re.search(r"\bCREATE[ \t]+`?" + re.escape(dest) + r"`?(?=[ \t]*[,;|]|$)", tasks, re.M):
+                raise ValueError(f"Missing CREATE {dest} in the Plan task table")
+            source = None
+            if "from" in entry:
+                source = "evidence/plan/" + entry["from"]
+                if source == SCAFFOLD_MANIFEST or source not in pins:
+                    raise ValueError(f"Missing Plan attachment {source}")
+            files[dest] = source
+        return files
+    except (OSError, ValueError) as exc:
+        raise ValueError(LintViolation("SCAFFOLD_INVALID", str(exc),
+                                       "Correct evidence/plan/scaffold.json and the Plan together").format()) from exc
+
+
+def _inspect_scaffold(root: Path, task_dir: Path, pins: dict[str, str], verify: bool) -> list[dict]:
+    files = _scaffold_files(task_dir, pins)
+    report = []
+    for dest, source in files.items():
+        path = root / dest
+        for parent in Path(dest).parents:
+            folder = root / parent
+            if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+                raise ValueError(f"ERROR [SCAFFOLD_COLLISION]: {dest}. Fix: Choose a real directory in the approved root.")
+        if path.is_symlink() or (path.exists() and (not verify or not path.is_file())):
+            raise ValueError(f"ERROR [SCAFFOLD_COLLISION]: {dest}. Fix: Preserve existing work and revise the Plan.")
+        item = {"path": dest, "from": source, "expected_sha256": pins[source] if source else None}
+        if verify:
+            if not path.is_file():
+                raise ValueError(f"ERROR [SCAFFOLD_MISSING]: {dest}. Fix: Complete the planned file before handoff.")
+            item["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            if source and item["sha256"] != pins[source]:
+                raise ValueError(f"ERROR [SCAFFOLD_MISMATCH]: {dest}. Fix: Reconcile with the approved {source}.")
+        report.append(item)
+    return report
+
+
+def check_scaffold(root: Path, task_id: str, verify: bool = False) -> dict:
+    _validate_task_id(task_id)
+    root = root.resolve()
+    task_dir = _safe_inside_root(root, Path(".sdlc/changes") / task_id)
+    if any(p.is_symlink() for p in (root / ".sdlc", task_dir.parent, task_dir / "state.json")):
+        raise ValueError("ERROR [SCAFFOLD_GATE]: Linked task record. Fix: Use the original task home.")
+    violations = validate_state_dir(task_dir)
+    if violations:
+        raise ValueError(violations[0].format())
+    state = json.loads((task_dir / "state.json").read_text(encoding="utf-8"))
+    plan = state["stages"].get("plan", {})
+    pins = plan.get("files_sha256", {})
+    implementing = state["current_stage"] == "implementation" and state["status"] == "in_progress"
+    before = state["current_stage"] == "plan" and state["status"] == "approved"
+    if (state.get("task_id") != task_id or state.get("greenfield") is not True
+            or plan.get("status") != "approved" or SCAFFOLD_MANIFEST not in pins
+            or not (implementing or (before and not verify))):
+        raise ValueError("ERROR [SCAFFOLD_GATE]: Wrong task or stage. Fix: Preview an approved greenfield "
+                         "scaffold Plan and verify during Implementation.")
+    report = _inspect_scaffold(root, task_dir, pins, verify)
+    return {"task_id": task_id, "plan_revision": plan["revision"],
+            "mode": "verify" if verify else "preview", "files": report}
+
+
+def _greenfield_submission(task_dir: Path, stage: str) -> dict[str, str]:
+    try:
+        hashes = _stage_files(task_dir, stage)
+    except (ValueError, OSError) as exc:
+        raise ValueError(LintViolation("INVALID_EVIDENCE", str(exc),
+                                       "Use a regular stage file and safe local evidence").format()) from exc
+    path = task_dir / dict(STAGE_ARTIFACTS["feature"])[stage]
+    errors = lint_artifact(path, stage)
+    if errors:
+        raise ValueError(errors[0].format())
+    if stage == "review":
+        review = path.read_text(encoding="utf-8")
+        verdicts = re.findall(r"^(?:Verdict: *)?(AI PASS|BLOCKED|CHANGES REQUESTED|REVIEW: PENDING) *$",
+                              review, re.MULTILINE)
+        independence = re.findall(r"^INDEPENDENCE: *(.*)$", review, re.MULTILINE)
+        if verdicts != ["AI PASS"] or independence != ["VERIFIED"]:
+            raise ValueError(LintViolation("REVIEW_GATE", "Review lacks one verified independent pass",
+                                           "Keep blocked work open and request a fresh independent review").format())
+    if stage in ("spec", "plan"):
+        rows = _table_rows((task_dir / "02-spec.md").read_text(encoding="utf-8"), "Acceptance criteria")
+        if not rows or any(not AC_ID_RE.search(row) or "PROPOSED" in row or "UNKNOWN" in row for row in rows):
+            raise ValueError(LintViolation("AC_UNRESOLVED", "Spec contains unsettled rules",
+                                           "Resolve each rule with the owner before submission").format())
+        if stage == "plan":
+            expected = {AC_ID_RE.findall(row)[0] for row in rows}
+            plan = path.read_text(encoding="utf-8")
+            for section in ("Implementation tasks", "Verification"):
+                actual = set(AC_ID_RE.findall("\n".join(_table_rows(plan, section))))
+                if actual != expected:
+                    raise ValueError(LintViolation(
+                        "AC_COVERAGE", f"{section} missing {sorted(expected-actual)}, unknown {sorted(actual-expected)}",
+                        "Map every Spec AC ID in both Plan tables and remove unknown IDs").format())
+            if SCAFFOLD_MANIFEST in hashes:
+                _scaffold_files(task_dir, hashes)
+    return hashes
 
 
 def transition_stage(
@@ -473,6 +668,20 @@ def transition_stage(
         )
     idx = route.index(stage)
     stages = state["stages"]
+
+    if state.get("greenfield"):
+        # A revision bump must still work when the current files have already changed.
+        errors = _check_pins(Path(task_dir), stages, route[:idx] if bump_revision else route[:idx + 1])
+        if errors:
+            raise ValueError(errors[0].format())
+        prior = stages[stage]["status"]
+        approving = new_status == "approved"
+        sealed = prior in ("awaiting_human_approval", "approved")
+        if ((approving and (prior != "awaiting_human_approval" or bump_revision))
+                or (sealed and not approving and not bump_revision)):
+            raise ValueError(LintViolation(
+                "GREENFIELD_GATE", f"Cannot move {stage} from {prior} to {new_status}",
+                "Submit the current revision before approving, or reopen with --bump-revision").format())
 
     if new_status == "not_applicable":
         if stage not in OPTIONAL_STAGES[task_type]:
@@ -508,14 +717,32 @@ def transition_stage(
         entry = stages[stage]
         if entry["revision"] == 0:
             entry["revision"] = 1
-        elif bump_revision:
+        elif bump_revision or (state.get("greenfield") and entry["status"] == "invalidated"):
             entry["revision"] += 1
             entry["approval"] = None
+            entry.pop("files_sha256", None)
             # Upstream revision bump invalidates any downstream approved/in-progress stages.
             for downstream in route[idx + 1:]:
-                if stages[downstream]["status"] in ("approved", "awaiting_human_approval", "in_progress"):
+                if (stages[downstream]["status"] in ("approved", "awaiting_human_approval", "in_progress")
+                        or state.get("greenfield") and stages[downstream]["revision"] > 0):
                     stages[downstream]["status"] = "invalidated"
                     stages[downstream]["approval"] = None
+                    stages[downstream].pop("files_sha256", None)
+
+        if (state.get("greenfield") and stage in ("implementation", "review")
+                and new_status in ("awaiting_human_approval", "approved")):
+            pins = stages["plan"]["files_sha256"]
+            if SCAFFOLD_MANIFEST in pins:
+                record = Path(task_dir).resolve()
+                if record.parts[-3:] != (".sdlc", "changes", state["task_id"]):
+                    raise ValueError("ERROR [SCAFFOLD_GATE]: Unexpected record path. Fix: Use the original task home.")
+                _inspect_scaffold(record.parents[2], record, pins, verify=True)
+
+        if state.get("greenfield") and new_status == "awaiting_human_approval":
+            entry["files_sha256"] = _greenfield_submission(Path(task_dir), stage)
+        elif state.get("greenfield") and stage == "review" and new_status == "approved":
+            # A review may have been submitted by an earlier plugin version.
+            _greenfield_submission(Path(task_dir), stage)
 
         if new_status == "approved":
             if not response_ref or not response_ref.strip():
@@ -611,6 +838,11 @@ def validate_state_dir(task_dir: Path) -> list[LintViolation]:
     expected_files: set[str] = set()
     current_stage = state.get("current_stage")
     route = list(expected_map.keys())
+    if state.get("greenfield"):
+        if (task_type, state.get("mode")) != ("feature", "extended"):
+            violations.append(LintViolation("GREENFIELD_ROUTE", "Invalid greenfield route", "Use Extended Feature"))
+        else:
+            violations.extend(_check_pins(task_dir, stages, route))
     if current_stage not in route:
         violations.append(
             LintViolation("INVALID_CURRENT_STAGE", f"Unknown current_stage {current_stage!r}", f"Use one of {route}")
@@ -694,8 +926,26 @@ def capture_snapshot(roots: list[Path]) -> SnapshotPacket:
     snapshots: list[RootSnapshot] = []
     for raw_root in sorted((Path(r).resolve() for r in roots), key=lambda p: p.as_posix()):
         try:
-            head = _git_out(raw_root, ["rev-parse", "HEAD"]).strip()
-            branch = _git_out(raw_root, ["rev-parse", "--abbrev-ref", "HEAD"]).strip()
+            try:
+                head = _git_out(raw_root, ["rev-parse", "--verify", "HEAD^{commit}"]).strip()
+            except subprocess.CalledProcessError:
+                ref = _git_out(raw_root, ["symbolic-ref", "--no-recurse", "HEAD"]).strip()
+                _git_out(raw_root, ["check-ref-format", ref])
+                # Only a missing local branch is unborn. Broken refs and object errors fail closed.
+                lookup = subprocess.run(["git", "-C", str(raw_root), "show-ref", "--exists", ref],
+                                        capture_output=True, timeout=10)
+                if not ref.startswith("refs/heads/") or lookup.returncode != 2:
+                    raise
+                head, branch = "UNBORN", ref.removeprefix("refs/heads/")
+            else:
+                branch = _git_out(raw_root, ["rev-parse", "--abbrev-ref", "HEAD"]).strip()
+            # Review must not expose a staged secret or quietly omit part of a tracked change.
+            for flags in (["--cached"], []):
+                changed = _git_out(raw_root, ["diff", *flags, "--no-ext-diff", "--no-renames",
+                                             "--name-only", "-z", "--", ".", ":(exclude).sdlc"])
+                if any(is_sensitive_path(Path(name)) for name in changed.split("\0") if name):
+                    raise ValueError(LintViolation("SENSITIVE_DIFF", "Sensitive tracked path in review scope",
+                                                   "Resolve sensitive changes separately before review").format())
             staged = _git_out(
                 raw_root, ["diff", "--cached", "--no-ext-diff", "--", ".", ":(exclude).sdlc"]
             )
@@ -703,8 +953,8 @@ def capture_snapshot(roots: list[Path]) -> SnapshotPacket:
                 raw_root, ["diff", "--no-ext-diff", "--", ".", ":(exclude).sdlc"]
             )
             untracked_raw = _git_out(
-                raw_root, ["ls-files", "--others", "--exclude-standard"]
-            ).splitlines()
+                raw_root, ["ls-files", "-z", "--others", "--exclude-standard"]
+            ).split("\0")
         except (OSError, subprocess.SubprocessError) as exc:
             raise ValueError(
                 LintViolation(
@@ -782,15 +1032,7 @@ def lint_artifact(path: Path, kind: str) -> list[LintViolation]:
                 violations.append(
                     LintViolation("SPEC_SECTION", f"Spec missing required section '{section}'", f"Add '{section}' heading")
                 )
-        ac_section = ""
-        if "## Acceptance criteria" in text:
-            after = text.split("## Acceptance criteria", 1)[1]
-            ac_section = re.split(r"\n##\s+", after, maxsplit=1)[0]
-        table_rows = [
-            line for line in ac_section.splitlines()
-            if line.strip().startswith("|") and not re.match(r"^\|\s*[-:]+", line.strip())
-        ]
-        data_rows = table_rows[1:] if len(table_rows) > 1 else []
+        data_rows = _table_rows(text, "Acceptance criteria")
         if not data_rows:
             violations.append(
                 LintViolation("SPEC_AC_TABLE", "Spec has no Acceptance criteria table rows", "Add at least one '| **AC-01** | **Given** ... | **SOURCE_BACKED** — ... |' row")
@@ -991,6 +1233,8 @@ def main(argv: list[str] | None = None) -> int:
     p_si.add_argument("--task-type", required=True)
     p_si.add_argument("--mode", default="extended")
     p_si.add_argument("--requested-mode", default="extended")
+    p_si.add_argument("--greenfield", action="store_true",
+                      help="pin stage evidence and require AC coverage for a new Extended Feature")
 
     p_st = sub.add_parser("state-transition")
     p_st.add_argument("--task-dir", type=Path, required=True)
@@ -1002,6 +1246,11 @@ def main(argv: list[str] | None = None) -> int:
 
     p_sv = sub.add_parser("state-validate")
     p_sv.add_argument("--task-dir", type=Path, required=True)
+
+    scaffold = sub.add_parser("scaffold-check", help="read-only preview or verification of approved scaffold paths")
+    scaffold.add_argument("--root", type=Path, required=True)
+    scaffold.add_argument("--task-id", required=True)
+    scaffold.add_argument("--verify", action="store_true")
 
     p_sc = sub.add_parser("snapshot-capture")
     p_sc.add_argument("--root", type=Path, action="append", required=True)
@@ -1033,7 +1282,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(asdict(resolve_model_route(args.policy, args.subject, args.host, args.kind)), indent=2))
             return 0
         elif args.cmd == "state-init":
-            out = init_task_state(args.root, args.task_id, args.task_type, args.mode, args.requested_mode)
+            out = init_task_state(args.root, args.task_id, args.task_type, args.mode, args.requested_mode,
+                                  greenfield=args.greenfield)
             print(out)
             return 0
         elif args.cmd == "state-transition":
@@ -1044,6 +1294,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         elif args.cmd == "state-validate":
             errs = validate_state_dir(args.task_dir)
+        elif args.cmd == "scaffold-check":
+            print(json.dumps(check_scaffold(args.root, args.task_id, args.verify), indent=2))
+            return 0
         elif args.cmd == "snapshot-capture":
             pkt = capture_snapshot(args.root)
             if args.output:
@@ -1063,7 +1316,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         else:
             errs = []
-    except ValueError as exc:
+    except (ValueError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
 

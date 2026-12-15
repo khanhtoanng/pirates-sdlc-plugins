@@ -2,7 +2,7 @@
 
 **Purpose:** coordinate Feature, Bug, and Spike engineering work across one or more repositories with explicit approval gates, independent read-only review, and executable Python guardrails—without installing automatic hooks or MCP servers.
 
-**Version 0.12.0.**
+**Version 0.13.0-rc.2.**
 
 ## Install
 
@@ -12,6 +12,7 @@
 ## Invoke
 
 - **Feature / Bug / Spike:** `/ai-sdlc:sdlc-work [feature|bug|spike] [auto|quick|standard|extended] <request>`
+- **[Greenfield pilot](docs/GREENFIELD.md)** — start with `/ai-sdlc:sdlc-new booking "Book a slot and see it after reload"`. Use `sdlc-gui` for UI behavior and `sdlc-contract` for architecture. Preview first files with `sdlc-scaffold`. Resume delivery through `sdlc-work`.
 - **Optional maintenance:** `sdlc-setup` (`inspect|map|configure`), `sdlc-doctor`, `sdlc-reflect` (proposal-only), `sdlc-correct` (verified structural guardrails)
 
 ## Repository boundaries

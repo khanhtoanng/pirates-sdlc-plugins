@@ -18,7 +18,7 @@ import grade  # noqa: E402
 import sdlc_core  # noqa: E402
 from validate_contracts import validate_contracts  # noqa: E402
 
-VERSION = "0.12.0"
+VERSION = "0.13.0-rc.2"
 REPO_URL = "https://github.com/khanhtoanng/pirates-sdlc-plugins"
 errors = []
 
@@ -130,6 +130,11 @@ if reviewer_agent.is_file():
           "REVIEWER_READONLY", "sdlc-reviewer.md must enforce read-only tools in Claude and Cursor",
           "Include 'tools: Read, Grep, Glob' and 'readonly: true' in frontmatter")
 
+greenfield_skills = {"sdlc-new", "sdlc-gui", "sdlc-contract", "sdlc-scaffold"}
+for name in greenfield_skills:
+    check((SKILLS / name / "SKILL.md").is_file(), "MISSING_SKILL",
+          f"Missing {name}", f"Restore skills/{name}/SKILL.md")
+
 if SKILLS.is_dir():
     for skill_md in sorted(SKILLS.glob("*/SKILL.md")):
         sname = skill_md.parent.name
@@ -138,7 +143,7 @@ if SKILLS.is_dir():
         front = parts[1] if len(parts) >= 3 and txt.startswith("---") else ""
         check(bool(front) and f"name: {sname}" in front and "description:" in front,
               "SKILL_FRONTMATTER", f"{sname}/SKILL.md invalid YAML frontmatter", f"Set name: {sname} and description in frontmatter")
-        if sname in ("sdlc-work", "sdlc-reflect", "sdlc-correct"):
+        if sname in greenfield_skills or sname in ("sdlc-work", "sdlc-reflect", "sdlc-correct"):
             check("disable-model-invocation: true" in front,
                   "EXPLICIT_INVOCATION", f"{sname} must disable auto model invocation", "Add 'disable-model-invocation: true' to frontmatter")
 
