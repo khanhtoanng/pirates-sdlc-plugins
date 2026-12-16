@@ -88,6 +88,68 @@ class GreenfieldTests(unittest.TestCase):
         (evidence / "scaffold.json").write_text(json.dumps(manifest if files is None else files))
         return evidence
 
+    def template_plan(self):
+        self.start()
+        self.submit("spec")
+        self.approve("spec")
+        core.transition_stage(self.task, "plan", "in_progress")
+        manifest = core.template_manifest()
+        path = self.task / core.SCAFFOLD_MANIFEST
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(manifest))
+        operations = ", ".join(f"CREATE {name}" for name in manifest["files"])
+        (self.task / "03-plan.md").write_text(PLAN.replace("CREATE booking.py", operations))
+        return path
+
+    def test_template_requires_exact_approved_manifest_and_current_grant(self):
+        path = self.template_plan()
+        original = path.read_bytes()
+        manifest = json.loads(original)
+        manifest["files"]["booking.py"] = "a" * 64
+        path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "SCAFFOLD_INVALID"):
+            self.submit("plan")
+        path.write_bytes(original)
+        self.submit("plan")
+        args = ["scaffold-apply", "--root", self.root, "--task-id", "booking", "--edit-root"]
+        self.cli(*args, self.root, error="SCAFFOLD_GATE")
+        self.approve("plan")
+        self.cli(*args, self.root, error="SCAFFOLD_GATE")
+        self.assertEqual(len(core.check_scaffold(self.root, "booking")["files"]), 5)
+        core.transition_stage(self.task, "implementation", "in_progress")
+        self.cli(*args, self.task, error="SCAFFOLD_GATE")
+        (self.root / "checks.py").write_text("user content")
+        self.cli(*args, self.root, error="SCAFFOLD_COLLISION")
+        self.assertFalse((self.root / ".gitignore").exists())
+        self.assertEqual((self.root / "checks.py").read_text(), "user content")
+
+    def test_generated_project_before_first_commit(self):
+        self.template_plan()
+        self.submit("plan")
+        self.approve("plan")
+        core.transition_stage(self.task, "implementation", "in_progress")
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        args = ["--root", self.root, "--task-id", "booking"]
+        self.cli("scaffold-apply", *args, "--edit-root", self.root)
+        self.cli("scaffold-check", *args, "--verify")
+        self.cli("quality-run", *args)
+        self.cli("quality-verify", *args)
+        results = json.loads((self.task / core.QUALITY_REPORT).read_bytes())
+        self.assertEqual(results["commit"], "UNBORN")
+        self.assertEqual([r["command_id"] for r in results["results"]],
+                         ["build", "format", "types", "architecture", "unit", "integration"])
+        (self.task / "04-implementation.md").write_text(f"Verification: {core.QUALITY_REPORT}")
+        policy = self.root / ".ai-sdlc/quality.json"
+        original = policy.read_bytes()
+        policy.write_text("{}")
+        self.cli("quality-run", *args, error="SCAFFOLD_MISMATCH")
+        policy.write_bytes(original)
+        self.submit("implementation")
+        self.approve("implementation")
+        self.assertEqual(core.next_action(task_dir=self.task)["stage"], "review")
+        with self.assertRaisesRegex(ValueError, "GREENFIELD_GATE"):
+            core.transition_stage(self.task, "review", "approved", response_ref="skip")
+
     def test_booking_against_disk_and_fresh_process(self):
         evidence = self.plan_scaffold()
         (evidence / "api.json").write_bytes(b'{"outcomes":["confirmed","conflict"]}')
@@ -101,7 +163,7 @@ class GreenfieldTests(unittest.TestCase):
         api.parent.mkdir()
         api.write_bytes((evidence / "api.json").read_bytes())
         module = self.root / "booking.py"
-        module.write_bytes((Path(__file__).parent / "fixtures/booking/booking.py").read_bytes())
+        module.write_bytes((SCRIPTS.parent / "templates/python-sqlite/booking.py").read_bytes())
         self.assertEqual(core.check_scaffold(self.root, "booking", verify=True)["mode"], "verify")
 
         reserve = runpy.run_path(str(module))["reserve"]

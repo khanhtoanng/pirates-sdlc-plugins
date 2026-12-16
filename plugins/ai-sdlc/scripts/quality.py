@@ -10,7 +10,7 @@ POLICY = ".ai-sdlc/quality.json"
 REPORT = "results.json"
 
 
-def policy(root: Path) -> dict | None:
+def policy(root: Path, *, approved_sha: str | None = None) -> dict | None:
     """Deletion, local overrides and uncommitted policies cannot relax a check."""
     path = root / POLICY
     tracked = subprocess.run(["git", "ls-tree", "HEAD", "--", POLICY], cwd=root,
@@ -23,8 +23,11 @@ def policy(root: Path) -> dict | None:
             if head.returncode != 1:
                 raise ValueError("QUALITY_POLICY: cannot inspect HEAD")
         return None
-    if (path.is_symlink() or path.parent.is_symlink() or not path.is_file()
-            or tracked.returncode or not tracked.stdout
+    if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
+        raise ValueError(f"QUALITY_POLICY: expected a regular {POLICY}")
+    bootstrap = (approved_sha and not tracked.stdout and
+                 hashlib.sha256(path.read_bytes()).hexdigest() == approved_sha)
+    if not bootstrap and (tracked.returncode or not tracked.stdout
             or subprocess.run(["git", "diff", "--quiet", "HEAD", "--", POLICY], cwd=root).returncode):
         raise ValueError(f"QUALITY_POLICY: restore the reviewed {POLICY} from HEAD")
     data = json.loads(path.read_bytes())
@@ -45,8 +48,8 @@ def identity(policy: dict, snapshot) -> dict:
             "policy_sha256": hashlib.sha256(json.dumps(policy, sort_keys=True).encode()).hexdigest()}
 
 
-def run(root: Path, folder: Path, snapshot) -> dict:
-    config = policy(root)
+def run(root: Path, folder: Path, snapshot, *, approved_sha: str | None = None) -> dict:
+    config = policy(root, approved_sha=approved_sha)
     if not config:
         raise ValueError(f"QUALITY_POLICY: no committed {POLICY}")
     if any(p.is_symlink() for p in (folder, *folder.parents)):
@@ -71,7 +74,15 @@ def run(root: Path, folder: Path, snapshot) -> dict:
                         "sha256": hashlib.sha256(log.read_bytes()).hexdigest(),
                         "duration_ms": round((time.monotonic() - start) * 1000)})
     record = {**identity(config, snapshot), "results": results}
-    report.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    # Keep compact failures across retries so reflection can find recurring checks.
+    for item in results:
+        if item["exit_code"] != 0:
+            finding = folder / f"failed-{item['command_id']}.json"
+            finding.unlink(missing_ok=True)
+            with finding.open("x", encoding="utf-8") as stream:
+                json.dump({**identity(config, snapshot), **item}, stream, indent=2)
+    with report.open("x", encoding="utf-8") as stream:
+        json.dump(record, stream, indent=2)
     return record
 
 

@@ -1,10 +1,11 @@
 {
-  "version": 1,
+  "version": 2,
   "required": {
+    "build": ["python3", "-m", "py_compile", "booking.py", "checks.py"],
     "format": ["python3", "-B", "-m", "unittest", "checks.Contract.test_format"],
     "types": ["python3", "-B", "-m", "unittest", "checks.Contract.test_types"],
     "architecture": ["python3", "-B", "-m", "unittest", "checks.Contract.test_imports"],
-    "unit": ["python3", "-B", "-m", "unittest", "checks.Booking.test_conflict"],
+    "unit": ["python3", "-B", "-m", "unittest", "checks.Booking.test_conflict", "checks.Booking.test_missing_slot"],
     "integration": ["python3", "-B", "-m", "unittest", "checks.Booking.test_race_and_reload"]
   }
 }

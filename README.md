@@ -2,7 +2,7 @@
 
 **Purpose:** coordinate Feature, Bug, and Spike engineering work across one or more repositories with explicit approval gates, independent read-only review, and executable Python guardrails—without installing automatic hooks or MCP servers.
 
-**Version 0.13.0-rc.2.**
+**Version 0.16.0-rc.1.**
 
 ## Install
 

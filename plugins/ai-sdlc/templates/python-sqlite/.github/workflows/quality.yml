@@ -1,0 +1,9 @@
+name: Verify bookings
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    uses: khanhtoanng/pirates-sdlc-plugins/.github/workflows/project-quality.yml@f7037df15be5b9975c38dc48b0345dbf4b09f970
+    with:
+      kit-ref: f7037df15be5b9975c38dc48b0345dbf4b09f970

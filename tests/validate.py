@@ -18,7 +18,7 @@ import grade  # noqa: E402
 import sdlc_core  # noqa: E402
 from validate_contracts import validate_contracts  # noqa: E402
 
-VERSION = "0.13.0-rc.2"
+VERSION = "0.16.0-rc.1"
 REPO_URL = "https://github.com/khanhtoanng/pirates-sdlc-plugins"
 errors = []
 

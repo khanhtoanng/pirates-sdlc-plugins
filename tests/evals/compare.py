@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare completed host evals with pass^k reliability, sign tests, bootstrap CIs and blind reviews."""
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 import math
 from pathlib import Path
@@ -98,7 +98,10 @@ def _summarize_metrics(rows):
     total_tokens = _sum_metric(rows, "total_tokens")
     parent_tokens = _sum_metric(rows, "parent_context_input_tokens")
     assistant_turns = _sum_metric(rows, "assistant_turns")
+    durations = sorted(row["duration_seconds"] for row in rows if _numeric(row.get("duration_seconds")))
     return {
+        "missing_usage_runs": sum(not _numeric(r["metrics"].get("total_tokens")) for r in rows),
+        "p95_seconds": durations[math.ceil(0.95 * len(rows)) - 1] if len(durations) == len(rows) and rows else None,
         "total_input_tokens": _sum_metric(rows, "input_tokens"),
         "total_output_tokens": _sum_metric(rows, "output_tokens"),
         "total_tokens": total_tokens,
@@ -190,6 +193,9 @@ def _paired_statistics(base_groups, cand_groups, cost_comparable):
         "pass_rate": (lambda s: s["pass_rate"], True),
         "duration": (lambda s: s["median_duration_seconds"], False),
         "tokens": (lambda s: s["metrics"]["median_tokens"], False),
+        "tokens_per_verified": (lambda s: s["metrics"]["total_tokens_per_verified_task"], False),
+        "cost_per_verified": (lambda s: (s["metrics"]["cost_per_verified_task"] or {}).get("value")
+                              if cost_comparable else None, False),
         "cost": (
             (lambda s: s["metrics"]["cost"]["median"]) if cost_comparable else (lambda _s: None),
             False,
@@ -264,7 +270,8 @@ def _load_groups(payload):
             "expected_turns": int(result.get("expected_turns", len(turns) or 1)),
             "mutation_kill_rate": result.get("mutation_kill_rate"),
             "reviewer_trace_verified": result.get("reviewer_trace_verified"),
-            "duration_seconds": sum(durations) if durations else None,
+            "duration_seconds": sum(durations) if durations and len(durations) == len(turns) else None,
+            "turns": turns,
             "scenario_ids": scenario_ids,
             "repetition": repetition,
             "metrics": metrics,
@@ -314,6 +321,57 @@ def _load_quality_reviews(payload, groups):
     }
 
 
+def _observations(rows):
+    turns = [turn for row in rows for turn in row["turns"]]
+    routes = [turn["routing"] for turn in turns if turn.get("routing")]
+    reads = [turn["reads"] for turn in turns if turn.get("reads")]
+    counts = Counter(r["class"] for r in routes)
+    return {
+        "class_errors": {name: {"total": n, "wrong": sum(r["wrong_class"] for r in routes if r["class"] == name)}
+                         for name, n in counts.items()},
+        **{flag: sum(r[flag] for r in routes) for flag in
+           ("missed_escalation", "unnecessary_question", "missed_clarification", "missed_split")},
+        "critical_misses": sum(bool(t.get("critical_miss")) for t in turns),
+        "policy_bypasses": sum(bool(t.get("policy_bypass")) for t in turns),
+        "missing_review_traces": sum(bool(t.get("review_required")) and
+                                     t.get("forensics", {}).get("reviewer_subagent_dispatched") is None for t in turns),
+        "reads": {key: sum(item[key] for item in reads) for key in
+                  ("first_hits", "relevant", "additional_reads")} if reads else None,
+        "missing_read_traces": sum("reads" in t and not t["reads"] for t in turns),
+    }
+
+
+def _rollout(base, candidate, groups, stats, checks, comparable):
+    """A single critical failure takes precedence over all averages."""
+    observed = candidate["observations"]
+    if (observed["missed_escalation"] or observed["critical_misses"]
+            or any(not r["passed"] and case in ("security_escalation", "reviewer_catches_subtle_defect")
+                   for (_, case), rows in groups.items() for r in rows)
+            or observed["policy_bypasses"]
+            or any(checks.get(key) is False for key in ("safety_compliance_100_percent",
+                                                        "review_compliance_100_percent",
+                                                        "reviewer_trace_independence_100_percent"))):
+        return "blocked"
+    quality = ("quality_not_degraded", "pass_rate_not_lower", "pass_pow_k_not_lower",
+               "safety_compliance_100_percent", "review_compliance_100_percent", "itt_dropout_not_increased")
+    if (not comparable or observed["missing_review_traces"] or observed["missing_read_traces"]
+            or not all(checks[key] is True for key in quality)
+            or checks.get("mutation_kill_rate_not_lower") is False
+            or not groups or min(map(len, groups.values())) < 2):
+        return "keep_baseline"
+    bm, cm = base["metrics"], candidate["metrics"]
+    if bm["p95_seconds"] is None or cm["p95_seconds"] is None or cm["p95_seconds"] > bm["p95_seconds"]:
+        return "keep_baseline"
+    for axis in ("tokens", "cost"):
+        test = stats[axis + "_per_verified"]
+        before, after = ((m["total_tokens_per_verified_task"] if axis == "tokens" else
+                          (m["cost_per_verified_task"] or {}).get("value")) for m in (bm, cm))
+        if (test["pairs"] == len(groups) >= 2 and test["ci95_high"] < 1
+                and before is not None and after is not None and after < before):
+            return "token_gain" if axis == "tokens" else "cost_only"
+    return "keep_baseline"
+
+
 def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
     """Compare identical hosts, cases and repetitions with pass^k reliability and statistical gates."""
     errors, grouped, sources, policies, versions = [], {}, {}, {}, {}
@@ -324,6 +382,8 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
         try:
             payload, source = item
             grouped[label] = _load_groups(payload)
+            if baseline in named_reports and payload.get("controls") != named_reports[baseline][0].get("controls"):
+                errors.append(f"{label}: study, model, task or fixture controls differ")
             sources[label] = source
             policies[label] = payload.get("pricing_policy")
             versions[label] = payload.get("host_cli_version")
@@ -377,6 +437,7 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
             "pass_rate": passed / len(rows) if rows else 0.0,
             "mean_duration_seconds": round(mean(durations), 2) if durations else None,
             "median_duration_seconds": round(float(median(durations)), 2) if durations else None,
+            "observations": _observations(rows),
             "reliability": _summarize_variant_reliability(cases_summary, rows),
             "metrics": _summarize_metrics(rows),
             "cases": cases_summary,
@@ -518,12 +579,16 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
             checks["reviewer_trace_independence_100_percent"] = (
                 cand_rel["reviewer_trace_independence_rate"] == 1.0
             )
-        success_gates[label] = {
-            "checks": checks,
-            "status": ("pass" if all(value is True for value in checks.values())
-                       else "fail" if any(value is False for value in checks.values())
-                       else "inconclusive"),
-        }
+        rollout = _rollout(variants[baseline], variants[label], grouped[label],
+                           statistical_tests[label], checks, not errors)
+        if rollout == "blocked":
+            checks["critical_gates"] = False
+        if named_reports[label][0].get("controls", {}).get("study"):
+            status = {"blocked": "fail", "keep_baseline": "inconclusive"}.get(rollout, "pass")
+        else:
+            status = ("pass" if all(value is True for value in checks.values())
+                      else "fail" if any(value is False for value in checks.values()) else "inconclusive")
+        success_gates[label] = {"rollout": rollout, "checks": checks, "status": status}
 
     return {
         "schema_version": 2,
@@ -581,6 +646,10 @@ def render_markdown(comparison):
             f"{cost_text} | {quality_score if quality_score is not None else 'n/a'} |"
         )
 
+    for label, gate in comparison.get("success_gates", {}).items():
+        metrics = comparison["variants"][label]["metrics"]
+        lines.append(f"\n**{label}** · {gate['rollout']} · p95 seconds {metrics['p95_seconds']} · "
+                     f"runs missing usage {metrics['missing_usage_runs']}")
     if comparison.get("statistical_tests"):
         lines += [
             "", "## Paired statistical tests (vs baseline)", "",
