@@ -1,0 +1,49 @@
+name: Project quality
+on:
+  workflow_call:
+    inputs:
+      kit-ref:
+        description: Full Pirates commit SHA used by the caller
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: project
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check policy against the pull request base
+        if: github.event_name == 'pull_request'
+        working-directory: project
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git diff --exit-code "$BASE" HEAD -- .ai-sdlc/quality.json
+      - name: Require a pinned kit version
+        env:
+          KIT_REF: ${{ inputs.kit-ref }}
+        run: '[[ "$KIT_REF" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          repository: khanhtoanng/pirates-sdlc-plugins
+          ref: ${{ inputs.kit-ref }}
+          path: kit
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run required checks
+        run: python3 kit/plugins/ai-sdlc/scripts/sdlc_core.py quality-run --root project --output "$RUNNER_TEMP/quality"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-${{ github.sha }}
+          path: ${{ runner.temp }}/quality
+          if-no-files-found: warn

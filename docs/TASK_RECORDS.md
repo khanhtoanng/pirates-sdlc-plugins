@@ -9,3 +9,41 @@ Every durable plugin-generated record lives under `.sdlc/changes/<task-id>/` in 
 - **Extended:** `state.json` + ordered stage artifacts managed and validated by `plugins/ai-sdlc/scripts/sdlc_core.py` (`state-init`, `state-transition`, `state-validate`, `lint-artifact`).
 
 External tickets, PRs, and ADRs remain source references, not alternate state stores. If durable storage is unavailable in Extended mode, the Coordinator stops and reports `HANDOFF: NOT DURABLE`. See [Migration](MIGRATION.md) for pre-0.9.0 records.
+
+## Offline decisions
+
+Run these commands from the project root. Pass the installed script path as `core`.
+
+```sh
+python3 "$core" next-action --task-type feature --mode quick --authority implement --edit-scope api
+python3 "$core" next-action --task-dir .sdlc/changes/booking
+```
+
+The resolver prints a decision without writing files. Only the host supplies current authority. Save just `event` for evaluation. The requested, inferred and applied pairs contain task type and mode. For research only, pass `--authority research`.
+
+Extended submission pins the artifact and `evidence/<stage>/`. Reopen the earliest changed or unpinned stage with `--status in_progress --bump-revision`, then submit and approve again. Hashes detect changes to trusted local records. The host authenticates the approver and independent Reviewer.
+
+## Project quality
+
+Review and commit [a project policy](../tests/fixtures/booking/.ai-sdlc/quality.json) at `.ai-sdlc/quality.json`. Each required command is an argument array executed in the project root. Only run trusted policies. The booking pilot checks formatting, type annotations, imports, duplicate reservations and concurrent writes followed by reload.
+
+```sh
+out=.sdlc/changes/booking/evidence/implementation/quality
+python3 "$core" quality-run --output "$out"
+python3 "$core" quality-verify --output "$out"
+```
+
+Use a temporary directory outside the worktree for record-free runs. Keep logs free of secrets. In Extended, cite `Verification: evidence/implementation/quality/results.json`. A `NOT RUN: <reason>` line records a gap and never satisfies a required check. Recheck after source or policy changes.
+
+For a downstream Python project, pin both references to the same reviewed kit commit. The [reusable workflow](../.github/workflows/project-quality.yml) checks the caller’s project and uploads logs with the tested SHA. It rejects pull requests that change the policy. Manage policy updates separately.
+
+```yaml
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    uses: khanhtoanng/pirates-sdlc-plugins/.github/workflows/project-quality.yml@<full-sha>
+    with:
+      kit-ref: <full-sha>
+```

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "required": {
+    "format": ["python3", "-B", "-m", "unittest", "checks.Contract.test_format"],
+    "types": ["python3", "-B", "-m", "unittest", "checks.Contract.test_types"],
+    "architecture": ["python3", "-B", "-m", "unittest", "checks.Contract.test_imports"],
+    "unit": ["python3", "-B", "-m", "unittest", "checks.Booking.test_conflict"],
+    "integration": ["python3", "-B", "-m", "unittest", "checks.Booking.test_race_and_reload"]
+  }
+}

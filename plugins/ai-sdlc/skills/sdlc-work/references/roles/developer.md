@@ -8,4 +8,5 @@
 2. Validate slice feasibility and isolation (`practices/delegation.md`); parallelize only provably disjoint write boundaries, otherwise run serially. Return material plan changes through Coordinator to Architect.
 3. Implement each slice using `practices/smallest-change.md` and `practices/tdd.md` (`RED → GREEN → REFACTOR`), updating all affected callers, tests, fixtures, and exports without adding single-caller pass-through wrappers.
 4. On repair cycle 2 or 3 after `CHANGES REQUESTED`, record and test a **Premise Reset** before editing code.
-5. Run cross-slice and multi-root verification (`practices/workspace.md`), inspect actual diffs, validate `04-implementation.md` / `02-implementation.md` (`sdlc_core.py lint-artifact --kind implementation`), and return `READY FOR REVIEW`, `NEEDS DECISION`, or `BLOCKED`.
+5. Verify across roots (`practices/workspace.md`). With a reviewed `.ai-sdlc/quality.json`, run `sdlc_core.py quality-run --root <root> --output <dir>`. Use temporary output or Extended’s `<task>/evidence/implementation/quality`.
+6. In Extended, cite `Verification: evidence/implementation/quality/results.json`. Record skipped checks as `NOT RUN: <reason>`. Required failures block handoff. Return `READY FOR REVIEW`, `NEEDS DECISION` or `BLOCKED`.

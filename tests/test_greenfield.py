@@ -136,7 +136,7 @@ class GreenfieldTests(unittest.TestCase):
         self.cli("scaffold-check", "--root", self.root, "--task-id", "booking", "--verify",
                  error="SCAFFOLD_GATE")
         core.transition_stage(self.task, "implementation", "in_progress")
-        (self.task / "04-implementation.md").write_text("Tests pending")
+        (self.task / "04-implementation.md").write_text("NOT RUN: scaffold-only fixture")
         with self.assertRaisesRegex(ValueError, "SCAFFOLD_MISSING"):
             self.submit("implementation")
         (self.root / "booking.py").write_text("print('starter')")
@@ -186,7 +186,7 @@ class GreenfieldTests(unittest.TestCase):
         self.start()
         self.submit("spec")
         self.approve("spec")
-        for stage, text in (("plan", PLAN), ("implementation", "Tests passed (fixture)")):
+        for stage, text in (("plan", PLAN), ("implementation", "NOT RUN: no checks configured for this fixture")):
             core.transition_stage(self.task, stage, "in_progress")
             (self.task / dict(core.STAGE_ARTIFACTS["feature"])[stage]).write_text(text)
             self.submit(stage)
@@ -233,7 +233,7 @@ class GreenfieldTests(unittest.TestCase):
         self.start()
         self.submit("spec")
         self.approve("spec")
-        for stage, text in (("plan", PLAN), ("implementation", "Tests passed (fixture)"),
+        for stage, text in (("plan", PLAN), ("implementation", "NOT RUN: no checks configured for this fixture"),
                             ("review", "INDEPENDENCE: VERIFIED\nVerdict: AI PASS")):
             core.transition_stage(self.task, stage, "in_progress")
             (self.task / dict(core.STAGE_ARTIFACTS["feature"])[stage]).write_text(text)
