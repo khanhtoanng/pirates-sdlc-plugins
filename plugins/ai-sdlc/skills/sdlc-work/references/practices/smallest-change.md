@@ -14,5 +14,5 @@
 ## Guardrails
 
 - Update every affected caller, contract, test, fixture, and export (not just the file named in the prompt); fix shared Bug root causes once.
-- Mark intentional bounded simplifications inline and in handoffs as `shortcut: <known limit>, <concrete trigger to upgrade>` (never weakening security, auth, data integrity, or ACs).
+- Disclose a shortcut only for a material limit, using `shortcut: <known limit>, <concrete trigger to upgrade>` (never weakening security, auth, data integrity, or ACs).
 - Comments explain non-obvious *why* or external invariants only.

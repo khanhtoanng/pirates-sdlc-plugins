@@ -1,138 +1,18 @@
 {
-  "schema_version": 3,
-  "description": "Central model policy for SDLC roles and bounded workers. Host adapters define model IDs and evidence requirements.",
-  "defaults": {
-    "model": "inherit_parent",
-    "effort_policy": "host_default",
-    "dispatch": "inline",
-    "fallback": "inherit_parent"
-  },
-  "models": {
-    "claude-opus-5-5": {
-      "provider": "anthropic",
-      "canonical_id": "claude-opus-5-5"
-    },
-    "claude-sonnet-5-5": {
-      "provider": "anthropic",
-      "canonical_id": "claude-sonnet-5-5"
-    }
-  },
-  "roles": {
-    "intent": {
-      "model": "claude-opus-5-5",
-      "effort_policy": "host_default",
-      "dispatch": "native_agent",
-      "agent": "sdlc-opus-stage"
-    },
-    "spec": {
-      "model": "claude-opus-5-5",
-      "effort_policy": "host_default",
-      "dispatch": "native_agent",
-      "agent": "sdlc-opus-stage"
-    },
-    "architect": {
-      "model": "claude-opus-5-5",
-      "effort_policy": "host_default",
-      "dispatch": "native_agent",
-      "agent": "sdlc-opus-stage"
-    }
+  "schema_version": 4,
+  "routine_planning": "isolated_deep",
+  "families": {
+    "deep": "opus",
+    "routine": "sonnet"
   },
   "worker_profiles": {
-    "explorer": {
-      "purpose": "Read-only code and caller discovery",
-      "model": "claude-sonnet-5-5",
-      "effort_policy": "host_default",
-      "dispatch": "native_subagent",
-      "fallback": "inherit_parent"
-    },
-    "researcher": {
-      "purpose": "Read-only source and alternative research",
-      "model": "claude-sonnet-5-5",
-      "effort_policy": "host_default",
-      "dispatch": "native_subagent",
-      "fallback": "inherit_parent"
-    },
-    "implementer": {
-      "purpose": "Approved, file-bounded implementation slice",
-      "model": "claude-sonnet-5-5",
-      "effort_policy": "host_default",
-      "dispatch": "native_subagent",
-      "fallback": "inherit_parent"
-    },
-    "verifier": {
-      "purpose": "Narrow, bounded test or evidence check; never the mandatory independent Reviewer",
-      "model": "claude-sonnet-5-5",
-      "effort_policy": "host_default",
-      "dispatch": "native_subagent",
-      "fallback": "inherit_parent"
-    }
+    "explorer": "read_only",
+    "researcher": "read_only",
+    "implementer": "approved_slice",
+    "verifier": "read_only"
   },
   "host_adapters": {
-    "claude": {
-      "model_id": "claude-opus-5-5",
-      "selection": "agent_model",
-      "effort": "omit",
-      "verification": "host_trace_required",
-      "worker_profiles": {
-        "explorer": {
-          "model_id": "claude-sonnet-5-5",
-          "selection": "subagent_model",
-          "verification": "host_trace_required"
-        },
-        "researcher": {
-          "model_id": "claude-sonnet-5-5",
-          "selection": "subagent_model",
-          "verification": "host_trace_required"
-        },
-        "implementer": {
-          "model_id": "claude-sonnet-5-5",
-          "selection": "subagent_model",
-          "verification": "host_trace_required"
-        },
-        "verifier": {
-          "model_id": "claude-sonnet-5-5",
-          "selection": "subagent_model",
-          "verification": "host_trace_required"
-        }
-      }
-    },
-    "cursor": {
-      "model_id": "discover",
-      "selection": "native_subagent_model",
-      "effort": "omit",
-      "verification": "live_smoke_required",
-      "worker_profiles": {
-        "explorer": {
-          "model_id": "discover",
-          "selection": "native_subagent_model",
-          "verification": "live_smoke_required"
-        },
-        "researcher": {
-          "model_id": "discover",
-          "selection": "native_subagent_model",
-          "verification": "live_smoke_required"
-        },
-        "implementer": {
-          "model_id": "discover",
-          "selection": "native_subagent_model",
-          "verification": "live_smoke_required"
-        },
-        "verifier": {
-          "model_id": "discover",
-          "selection": "native_subagent_model",
-          "verification": "live_smoke_required"
-        }
-      }
-    }
-  },
-  "planning_experiment": {
-    "low_risk": {
-      "model": "claude-sonnet-5-5",
-      "agent": "sdlc-light-stage",
-      "host_ids": {
-        "claude": "claude-sonnet-5-5",
-        "cursor": "discover"
-      }
-    }
+    "claude": {"selection": "alias", "verification": "host_trace_required"},
+    "cursor": {"selection": "inherit", "verification": "live_smoke_required"}
   }
 }

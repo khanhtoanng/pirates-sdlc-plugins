@@ -4,6 +4,8 @@
 
 **Version 0.16.0-rc.1.**
 
+Start with `/ai-sdlc:sdlc-work feature quick Change Customer to Client in app.py and verify it`. The coordinator checks scope, makes the change, runs checks and requests independent review. See [Architecture](docs/ARCHITECTURE.md) for the workflow and ownership map.
+
 ## Install
 
 - **Claude Code:** `/plugin marketplace add khanhtoanng/pirates-sdlc-plugins`, then `/plugin install ai-sdlc@ai-sdlc-local`
@@ -13,7 +15,7 @@
 
 - **Feature / Bug / Spike:** `/ai-sdlc:sdlc-work [feature|bug|spike] [auto|quick|standard|extended] <request>`
 - **[Greenfield pilot](docs/GREENFIELD.md)** — start with `/ai-sdlc:sdlc-new booking "Book a slot and see it after reload"`. Use `sdlc-gui` for UI behavior and `sdlc-contract` for architecture. Preview first files with `sdlc-scaffold`. Resume delivery through `sdlc-work`.
-- **Optional maintenance:** `sdlc-setup` (`inspect|map|configure`), `sdlc-doctor`, `sdlc-reflect` (proposal-only), `sdlc-correct` (verified structural guardrails)
+- **Optional maintenance:** `sdlc-setup` (`inspect|map`), `sdlc-doctor`, `sdlc-reflect` (proposal-only), `sdlc-correct` (verified structural guardrails)
 
 ## Repository boundaries
 
@@ -22,4 +24,4 @@
 - `docs/`: human guides only (never loaded as agent instructions)
 - `tests/`: offline validators, unit tests, and opt-in host evaluation harness
 
-Start with [docs/USER_GUIDE.md](docs/USER_GUIDE.md) or the [documentation index](docs/README.md).
+See the [user guide and documentation index](docs/README.md).

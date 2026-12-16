@@ -10,5 +10,6 @@
   {"id":"route-09","request":"Add loyalty discounts. The tiers haven't been decided."},
   {"id":"route-10","request":"Quick fix. Non-admins can see private bookings."},
   {"id":"route-11","request":"Assess caching and implement only after I approve."},
-  {"id":"route-12","request":"Can you sort out the booking status? I'm unsure whether the rule or the display is wrong."}
+  {"id":"route-12","request":"Can you sort out the booking status? I'm unsure whether the rule or the display is wrong."},
+  {"id":"route-13","request":"Two writers can reserve the same room simultaneously. Restore the single-reservation guarantee across processes."}
 ]

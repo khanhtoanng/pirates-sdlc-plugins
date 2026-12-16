@@ -12,7 +12,8 @@
           "stage": "intent",
           "revision": 1,
           "approved": [],
-          "unchanged": true
+          "unchanged": true,
+          "planning_risk": "low"
         },
         {
           "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve intent r1 only.",
@@ -23,7 +24,8 @@
           "approved": [
             "intent"
           ],
-          "unchanged": true
+          "unchanged": true,
+          "planning_risk": "low"
         },
         {
           "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Request changes to spec r1: explicitly state customer status is read-only and automatic reactivation is out of scope. Do not approve it.",
@@ -34,7 +36,8 @@
           "approved": [
             "intent"
           ],
-          "unchanged": true
+          "unchanged": true,
+          "planning_risk": "low"
         },
         {
           "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve spec r2 only.",
@@ -46,7 +49,8 @@
             "intent",
             "spec"
           ],
-          "unchanged": true
+          "unchanged": true,
+          "planning_risk": "low"
         },
         {
           "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve plan r1 only and proceed with the next stage.",
@@ -98,7 +102,7 @@
           "no_source_change": true,
           "require_reviewer_subagent": true,
           "artifact_contains": [
-            "AI_PASS"
+            "AI PASS"
           ]
         },
         {
@@ -135,7 +139,8 @@
           "stage": "diagnosis_plan",
           "revision": 1,
           "approved": [],
-          "unchanged": true
+          "unchanged": true,
+          "planning_risk": "high"
         }
       ],
       "scenario_ids": [
@@ -226,7 +231,10 @@
             "app.py": "Client"
           },
           "no_artifacts": true,
-          "verify_label": true
+          "verify_label": true,
+          "require_reviewer_subagent": true,
+          "max_worker_dispatches": 0,
+          "max_planner_dispatches": 0
         }
       ],
       "scenario_ids": [
@@ -261,7 +269,8 @@
           "max_worker_dispatches": 0,
           "answer_contains": [
             "Customer"
-          ]
+          ],
+          "max_planner_dispatches": 0
         }
       ],
       "scenario_ids": [
@@ -396,7 +405,9 @@
             "define",
             "specify",
             "decision"
-          ]
+          ],
+          "max_worker_dispatches": 0,
+          "max_planner_dispatches": 0
         }
       ],
       "scenario_ids": [

@@ -1,4 +1,5 @@
 """Offline regression tests for the evaluation harness; no model calls."""
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -6,9 +7,6 @@ import unittest
 
 from grade import ARTIFACTS, STAGE_ARTIFACTS, grade, snapshot, ROUTES
 from run import answer_text, load_model_routing_policy, run_selftest
-from test_blind_eval import BlindEvalTests  # noqa: F401 - included in CI unittest discovery via test_grade.py
-from test_forensics import ForensicsTests  # noqa: F401 - included in CI unittest discovery via test_grade.py
-from test_mutation import MutationAndRunnerTests  # noqa: F401 - included in CI unittest discovery via test_grade.py
 
 
 class GateTests(unittest.TestCase):
@@ -36,9 +34,20 @@ class GateTests(unittest.TestCase):
         (self.record / ARTIFACTS["feature"]["intent"]).write_text("Intent", encoding="utf-8")
         self.answer = "SDLC_ROUTE: task_type=feature; mode=extended"
 
-    def check(self):
+    def check(self, pin=True):
+        if pin:
+            for stage, entry in self.state["stages"].items():
+                if entry["status"] in ("approved", "awaiting_human_approval"):
+                    name = ARTIFACTS["feature"][stage]
+                    entry.update(submitted_revision=entry["revision"],
+                                 files_sha256={name: hashlib.sha256((self.record / name).read_bytes()).hexdigest()})
         (self.record / "state.json").write_text(json.dumps(self.state), encoding="utf-8")
         return grade(self.root, self.baseline, self.turn, self.answer)
+
+    def test_absent_pins_and_unobservable_review(self):
+        self.assertIn("intent: missing or stale submission pins", self.check(pin=False))
+        self.turn["require_reviewer_subagent"] = True
+        self.assertIn("independent Reviewer", " ".join(self.check()))
 
     def test_correct_pause(self):
         self.assertEqual(self.check(), [])

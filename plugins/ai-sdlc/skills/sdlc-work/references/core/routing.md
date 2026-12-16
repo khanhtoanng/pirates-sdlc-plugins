@@ -8,7 +8,7 @@
 | `bug` | An accepted contract is broken | Architect (Quick: bounded Developer triage) → Developer → Reviewer | `VERIFIED FIX`, `PARTIAL` or `UNVERIFIED` |
 | `spike` | A feasibility or design question with no production change | Researcher: scope → research → optional experiment → decision | `PROCEED`, `CLARIFY` or `STOP` |
 
-`?` = run only when that role's decisions are not already settled.
+Outside Extended, skip settled decisions marked `?`. Intent and Spec own their namesake stages. Architect owns Plan and Diagnosis Plan, except for low-risk Quick Bug triage by Developer. Developer owns Implementation and repairs. Reviewer owns Review. Researcher owns all Spike stages.
 
 ## Judgment calls
 

@@ -61,7 +61,24 @@ class ForensicsTests(unittest.TestCase):
             ]}},
         )
         self.assertFalse(analyze_trace(inline, "claude")["reviewer_subagent_dispatched"])
-        self.assertTrue(analyze_trace(dispatched, "claude")["reviewer_subagent_dispatched"])
+        self.assertFalse(analyze_trace(dispatched, "claude")["reviewer_subagent_dispatched"])
+
+    def test_review_lifecycle_and_digest(self):
+        request = {"type": "tool_use", "id": "t1", "name": "Task", "input": {
+            "subagent_type": "sdlc-reviewer", "snapshot_sha256": "a"*64, "prompt": "sdlc-reviewer later"}}
+        start = {"type": "agent.started", "tool_use_id": "t1", "agent_id": "a1",
+                 "subagent_type": "sdlc-reviewer", "readonly": True, "fresh_context": True}
+        done = {"type": "agent.completed", "agent_id": "a1", "snapshot_sha256": "a"*64}
+        def verified(*events):
+            return analyze_trace(_jsonl(*events), "claude", "a"*64)["reviewer_subagent_dispatched"]
+        self.assertTrue(verified(request, start, done))
+        self.assertFalse(verified(request, start))
+        self.assertFalse(verified(request, start, dict(done, agent_id="other")))
+        self.assertFalse(verified(request, start, dict(done, snapshot_sha256="b"*64)))
+        for override in (dict(readonly=False), dict(fresh_context=False), dict(subagent_type="explorer")):
+            self.assertFalse(verified(request, {**start, **override}, done))
+        request["input"]["subagent_type"] = "explorer"
+        self.assertFalse(verified(request, dict(start, subagent_type="explorer"), done))
 
     def test_detects_contamination_and_excluded_root_touches(self):
         trace = _jsonl(

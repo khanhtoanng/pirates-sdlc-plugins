@@ -12,8 +12,6 @@ SCRIPTS = PLUGIN / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(ROOT / "tests" / "evals"))
 
-import build_context  # noqa: E402
-import collect_lessons  # noqa: E402
 import grade  # noqa: E402
 import sdlc_core  # noqa: E402
 from validate_contracts import validate_contracts  # noqa: E402
@@ -87,33 +85,31 @@ for script_name in ("build_context.py", "collect_lessons.py", "sdlc_core.py"):
 check(sdlc_core.STAGE_ARTIFACTS == grade.STAGE_ARTIFACTS,
       "STAGE_ARTIFACT_DRIFT", "sdlc_core.STAGE_ARTIFACTS drifted from tests/evals/grade.py",
       "Keep STAGE_ARTIFACTS identical across sdlc_core.py and grade.py")
-check(set(sdlc_core.SENSITIVE_PARTS) == set(build_context.SENSITIVE_PARTS) == set(collect_lessons.SENSITIVE_PARTS),
-      "SENSITIVE_FILTER_DRIFT", "SENSITIVE_PARTS drifted across executable scripts",
-      "Keep SENSITIVE_PARTS identical across sdlc_core.py, build_context.py, and collect_lessons.py")
-check(set(sdlc_core.SENSITIVE_SUFFIXES) == set(build_context.SENSITIVE_SUFFIXES) == set(collect_lessons.SENSITIVE_SUFFIXES),
-      "SENSITIVE_SUFFIX_DRIFT", "SENSITIVE_SUFFIXES drifted across executable scripts",
-      "Keep SENSITIVE_SUFFIXES identical across sdlc_core.py, build_context.py, and collect_lessons.py")
 
-# 4. Central model-routing policy schema & code-level checks
-model_policy = read_json(PLUGIN / "config/model-routing.json")
-check(model_policy.get("schema_version") == 3, "MODEL_SCHEMA", "model-routing.json must be schema_version 3", "Set schema_version to 3")
-expected_profiles = {"explorer", "researcher", "implementer", "verifier"}
-worker_profiles = model_policy.get("worker_profiles", {})
-check(set(worker_profiles) == expected_profiles, "WORKER_PROFILES", "model-routing.json missing required worker profiles", f"Define {sorted(expected_profiles)}")
-for pname, prof in worker_profiles.items():
-    check(prof.get("dispatch") == "native_subagent" and prof.get("fallback") == "inherit_parent",
-          "WORKER_DISPATCH", f"{pname}: invalid dispatch or fallback", "Use dispatch='native_subagent' and fallback='inherit_parent'")
-    check(prof.get("model") in model_policy.get("models", {}),
-          "WORKER_MODEL", f"{pname}: model not declared in models map", "Register canonical model in models")
-check(set(model_policy.get("host_adapters", {})) == {"claude", "cursor"},
-      "HOST_ADAPTERS", "host_adapters must be claude and cursor only", "Keep exactly claude and cursor in host_adapters")
-for hname, adapter in model_policy.get("host_adapters", {}).items():
-    check(set(adapter.get("worker_profiles", {})) == expected_profiles,
-          "HOST_WORKER_MAP", f"{hname}: incomplete worker_profiles mapping", f"Map all {sorted(expected_profiles)}")
-for rname in ("intent", "spec", "architect"):
-    rpol = model_policy.get("roles", {}).get(rname, {})
-    check(rpol.get("model") == "claude-opus-5-5" and rpol.get("effort_policy") == "host_default" and rpol.get("agent") == "sdlc-opus-stage",
-          "ROLE_ROUTING", f"{rname}: unexpected planning role model policy", "Route planning roles to claude-opus-5-5 via sdlc-opus-stage with host_default")
+# 4. Validate the same policy and agent files that hosts will load.
+policy_path = PLUGIN / "config/model-routing.json"
+policy = read_json(policy_path)
+profiles = {"explorer": "read_only", "researcher": "read_only", "verifier": "read_only", "implementer": "approved_slice"}
+check(policy.get("worker_profiles") == profiles, "WORKER_PROFILES", "Invalid worker permissions", "Restore worker profiles")
+check(set(policy.get("host_adapters", {})) == {"claude", "cursor"}, "HOST_ADAPTERS",
+      "Missing or unsupported host", "Declare Claude and Cursor capabilities")
+for host, adapter in policy.get("host_adapters", {}).items():
+    check(adapter.get("selection") in {"alias", "inherit"} and bool(adapter.get("verification")),
+          "HOST_SELECTION", f"Invalid {host} adapter", "Declare selection and evidence requirements")
+    try:
+        for subject in sdlc_core.STAGE_ROLES:
+            route = sdlc_core.resolve_model_route(policy_path, subject, host)
+            check(route.host_model_id and route.host_model_id != "discover" and
+                  (not route.agent or (PLUGIN / "agents" / (route.agent + ".md")).is_file()),
+                  "ROLE_ROUTING", f"Invalid {subject} route", "Check agent paths and model families")
+    except (KeyError, ValueError, TypeError) as exc:
+        lint_error("MODEL_SCHEMA", str(exc), "Restore a valid model policy")
+for agent in ("sdlc-planner", "sdlc-reviewer"):
+    path = PLUGIN / "agents" / (agent + ".md")
+    parts = path.read_text().split("---", 2) if path.is_file() else []
+    front = parts[1].splitlines() if len(parts) == 3 else []
+    check(all(line in front for line in (f"name: {agent}", "tools: Read, Grep, Glob", "readonly: true")),
+          "AGENT_READONLY", f"Missing or unsafe {agent}", "Restore read-only frontmatter")
 
 # 5. Eval contract parity
 for contract_error in validate_contracts(
@@ -122,16 +118,8 @@ for contract_error in validate_contracts(
     lint_error("EVAL_CONTRACT", contract_error, "Align scenarios.json and host_cases.json contracts")
 
 # 6. Validate present agent & skill files (frontmatter, read-only guards, link hygiene, forbidden tokens)
-reviewer_agent = PLUGIN / "agents/sdlc-reviewer.md"
-if reviewer_agent.is_file():
-    parts = reviewer_agent.read_text(encoding="utf-8").split("---", 2)
-    rev_front = parts[1] if len(parts) >= 3 else ""
-    check("tools: Read, Grep, Glob" in rev_front and "readonly: true" in rev_front,
-          "REVIEWER_READONLY", "sdlc-reviewer.md must enforce read-only tools in Claude and Cursor",
-          "Include 'tools: Read, Grep, Glob' and 'readonly: true' in frontmatter")
-
 greenfield_skills = {"sdlc-new", "sdlc-gui", "sdlc-contract", "sdlc-scaffold"}
-for name in greenfield_skills:
+for name in greenfield_skills | {"sdlc-work", "sdlc-setup", "sdlc-doctor", "sdlc-reflect", "sdlc-correct"}:
     check((SKILLS / name / "SKILL.md").is_file(), "MISSING_SKILL",
           f"Missing {name}", f"Restore skills/{name}/SKILL.md")
 

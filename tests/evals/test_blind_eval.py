@@ -16,7 +16,9 @@ def _make_fake_variant(var_dir, host, model_tag, reply_body):
         "result": f"SDLC_ROUTE: task_type=feature; mode=quick\nMODEL_ROUTE: {model_tag}\n{reply_body}",
     }) + "\n"
     (cell / "turn-1.jsonl").write_text(trace, encoding="utf-8")
-    (cell / "turn-1.diff").write_text("--- a/app.py\n+++ b/app.py\n", encoding="utf-8")
+    (cell / "turn-1-artifacts").mkdir()
+    (cell / "turn-1-artifacts/plan.md").write_text(f"{model_tag} {reply_body}")
+    (cell / "turn-1.diff").write_text(f"{model_tag} {reply_body}\n--- a/app.py\n+++ b/app.py\n", encoding="utf-8")
     (var_dir / "report.json").write_text(json.dumps({
         "schema_version": 2,
         "host": host,
@@ -54,6 +56,9 @@ class BlindEvalTests(unittest.TestCase):
                 self.assertNotIn("baseline_v1", reply_md)
                 self.assertNotIn("candidate_v2", reply_md)
 
+                packet = bundle / "packets" / blind_id / "known_small_feature-1"
+                for path in (packet / "changes.diff", packet / "turn-1-artifacts/plan.md"):
+                    self.assertNotRegex(path.read_text(), "opus|sonnet|baseline_v1|candidate_v2")
                 rev_file = bundle / "reviews" / f"{blind_id}.json"
                 payload = json.loads(rev_file.read_text(encoding="utf-8"))
                 for item in payload["reviews"]:

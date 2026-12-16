@@ -5,11 +5,11 @@ import json
 from pathlib import Path
 import random
 import re
-import shutil
 
 from run import answer_text
 
 REDACT_PATTERNS = (
+    (re.compile(r"(?<![a-z-])(opus|sonnet|haiku)(?![a-z-])", re.IGNORECASE), "[MODEL_REDACTED]"),
     (re.compile(r"^MODEL_ROUTE:.*$", re.MULTILINE), "MODEL_ROUTE: [REDACTED_FOR_BLIND_REVIEW]"),
     (re.compile(r"claude-(?:opus|sonnet|haiku|fable)-[A-Za-z0-9._-]+", re.IGNORECASE), "[MODEL_REDACTED]"),
     (re.compile(r"gemini-[A-Za-z0-9._-]+", re.IGNORECASE), "[MODEL_REDACTED]"),
@@ -88,10 +88,16 @@ def create_blind_bundle(variants, output_dir, seed=20261207):
                 if diff_file.is_file():
                     diffs.append(f"# Turn {t_idx}\n{diff_file.read_text(encoding='utf-8', errors='replace')}\n")
                 if art_dir.is_dir():
-                    shutil.copytree(art_dir, packet_dst / f"turn-{t_idx}-artifacts", dirs_exist_ok=True)
+                    for src in art_dir.rglob("*"):
+                        if src.is_symlink() or not src.is_file():
+                            continue
+                        rel = sanitize_text(src.relative_to(art_dir).as_posix(), all_labels)
+                        dst = packet_dst / f"turn-{t_idx}-artifacts" / rel
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        dst.write_text(sanitize_text(src.read_text(errors="replace"), all_labels))
 
             (packet_dst / "replies.md").write_text("\n".join(replies), encoding="utf-8")
-            (packet_dst / "changes.diff").write_text("\n".join(diffs), encoding="utf-8")
+            (packet_dst / "changes.diff").write_text(sanitize_text("\n".join(diffs), all_labels), encoding="utf-8")
             review_rows.append({
                 "host": host,
                 "case": cid,

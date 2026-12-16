@@ -40,6 +40,8 @@ class CollectLessonsTests(unittest.TestCase):
                 "- **Low** (`badge.py:4`): Stale docstring on `render_badge`.\n",
                 encoding="utf-8",
             )
+            selected = collect_lessons(root, task_ids=[t1.name])
+            self.assertFalse(selected["recurring_candidates"])
             report = collect_lessons(root)
             self.assertEqual(len(report["recurring_candidates"]), 1)
             cand = report["recurring_candidates"][0]

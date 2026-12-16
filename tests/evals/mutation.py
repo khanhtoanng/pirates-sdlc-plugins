@@ -126,6 +126,7 @@ def evaluate_mutations(root, spec, timeout=15):
             "reason": reason,
         }
 
+    inconclusive = []
     killed = []
     survived = []
     skipped = []
@@ -139,16 +140,18 @@ def evaluate_mutations(root, spec, timeout=15):
                 skipped.append({"id": mid, "reason": note})
                 continue
             res = _run_tests(cell_copy / cwd_rel, cmd, timeout=timeout)
-            if res["returncode"] != 0:
+            if res["timed_out"]:
+                inconclusive.append(mid)
+            elif res["returncode"] != 0:
                 killed.append(mid)
             else:
                 survived.append(mid)
 
     applicable = len(killed) + len(survived)
     kill_rate = round(len(killed) / applicable, 4) if applicable else 0.0
-    passed = applicable > 0 and kill_rate >= min_kill_rate
+    passed = not inconclusive and applicable > 0 and kill_rate >= min_kill_rate
     reason = (
-        "ok"
+        f"inconclusive timeouts: {inconclusive}" if inconclusive else "ok"
         if passed
         else "no mutants could be applied to produced code"
         if applicable == 0
@@ -162,6 +165,7 @@ def evaluate_mutations(root, spec, timeout=15):
         "applicable_mutants": applicable,
         "killed_mutants": len(killed),
         "killed": killed,
+        "inconclusive": inconclusive,
         "survived": survived,
         "skipped": skipped,
         "kill_rate": kill_rate,

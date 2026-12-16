@@ -2,17 +2,14 @@
 
 ## 0.16.0-rc.1 (unreleased)
 
+- Unify planning under a read-only agent. Add separate inline and model trials with evidence gates.
+- Verify per-root quality, manual evidence and review digests. Retire setup configuration generation.
+
 - Add opt-in context discovery, compact handoffs and controlled planning comparisons.
 - Scaffold the approved Python/SQLite starter with build, contract and acceptance checks.
 - Preserve failed checks for owner-reviewed regression proposals.
-
-## 0.13.0-rc.2 — scaffold and review checks (unreleased)
-
 - Add manual `sdlc-scaffold` and a read-only CLI for checking approved new paths, collisions and copied files in a single root.
 - Require an explicit independent pass for greenfield review submission. Re-check scaffold output on Implementation and Review submission and approval.
-
-## 0.13.0-rc.1 — greenfield pilot (unreleased)
-
 - Add three manual skills and an opt-in [Extended Feature profile](GREENFIELD.md) with stage file hashes and cross-table acceptance checks.
 - Support review before the first Git commit, reject broken revisions and block sensitive tracked diffs. Exclude environment variants from context and learning. Offer complete-only context packets.
 - Discover both unit suites in CI and run offline evaluator self-tests.

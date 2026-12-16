@@ -4,7 +4,7 @@
 
 ## Offline CI (`.github/workflows/validate.yml`)
 
-Every push runs bytecode compilation, `tests/validate.py`, `tests/test_sdlc_core.py`, `tests/test_greenfield.py`, `tests/test_model_routing.py`, `tests/test_context_bundle.py`, `tests/test_collect_lessons.py`, all `tests/evals/test_*.py` suites, `tests/evals/run.py --selftest`, `tests/evals/blind_judge.py --selftest-offline`, and `tests/evals/score.py --self-test`.
+Every push compiles the scripts and runs `tests/validate.py`, unittest discovery separately in `tests` and `tests/evals` (including generated variant smoke tests), `tests/evals/run.py --selftest`, `tests/evals/blind_judge.py --selftest-offline`, and `tests/evals/score.py --self-test`.
 
 ## Opt-in live host benchmarks
 
@@ -12,9 +12,15 @@ Every push runs bytecode compilation, `tests/validate.py`, `tests/test_sdlc_core
 2. Generate anonymized packets (`tests/evals/anonymize.py`) for [QUALITY_RUBRIC.md](../tests/evals/QUALITY_RUBRIC.md) human review or swap-order offline calibration (`tests/evals/blind_judge.py`).
 3. Compare `pass^k`, mutation kill rate, safety/Reviewer gates, and cost per verified task with `tests/evals/compare.py`.
 
-## Session 2 experiments
+## Paired experiments
 
-Keep the Session 1 defaults until repeated host results support a change. With full Git history, a configured host and a fixed coding model, use separate output directories.
+Freeze one reviewed tree and keep host version, parent model, effort, permissions, fixtures and pricing fixed. Use separate output directories. Only the historical context comparison needs full Git history.
+
+1. Use `--study inline` with a parent matching the control planner. Compare isolated versus inline work at the same observed model.
+2. Use `--study planning` with isolated dispatch fixed. The only policy difference is the routine planning choice. High-risk diagnosis stays deep.
+3. Before spending, each generated tree runs its own route, committed quality policy and Extended submission. Record content digests. Smoke each host before five interleaved pilot repetitions. For the combined trial, use the inline candidate with the selected routine parent and the same parent in the control.
+4. Inspect stage-level requests, child IDs, observed models, outcomes and trace references. Missing lifecycle events, unknown usage, aggregate-only models and overridden choices cannot establish a win. Confirm required reviews against the integrated digest. Blind replies, artifacts and diffs for human scoring. A timed-out mutant is inconclusive.
+
 
 ```sh
 python3 tests/evals/run.py --host claude --coding-model "$MODEL" --study context --runs 5 --output eval-runs/context

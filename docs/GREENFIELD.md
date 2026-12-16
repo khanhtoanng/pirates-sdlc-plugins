@@ -80,6 +80,6 @@ The approved policy runs before the first commit. CI uses the same commands via 
 - Review before a first commit requires a Git worktree and Git supporting `show-ref --exists`. The packet uses `UNBORN` and the branch name. A first commit requires a fresh review. Plain directories support discovery only until a worktree exists for review.
 - Across routes, sensitive tracked changes block snapshots. Untracked sensitive paths are omitted. The filter includes `.env.*`, including sample files. Resolve exclusions with the owner and keep secrets out of inputs. Filenames alone cannot detect secret values.
 
-Greenfield review submission requires separate lines `INDEPENDENCE: VERIFIED` and `Verdict: AI PASS` supported by actual host evidence. Blocked reviews stay in the repair loop.
+Greenfield review submission requires separate lines `INDEPENDENCE: VERIFIED`, `Snapshot: <sha256>` and `Verdict: AI PASS` supported by actual host evidence. Blocked reviews stay in the repair loop.
 
 The hashes detect accidental changes against trusted local state. They do not authenticate approval, prove tests ran or verify an external service. Preserve host evidence and perform the normal independent review.

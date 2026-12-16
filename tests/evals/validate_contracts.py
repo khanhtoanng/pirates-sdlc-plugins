@@ -10,7 +10,6 @@ SCENARIOS = HERE / "scenarios.json"
 HOST_CASES = HERE / "host_cases.json"
 TASK_TYPES = {"feature", "bug", "spike", "general"}
 EXECUTION_TYPES = {"host", "manual"}
-MIN_SCENARIO_COUNT = 9
 REQUIRED_TASK_TYPES = {"feature", "bug", "spike"}
 REQUIRED_SCENARIOS = {
     "intent_decision_frontier",
@@ -50,8 +49,15 @@ def validate_contracts(scenario_doc, host_doc):
     if not isinstance(cases, list):
         return errors + ["host_cases.json: cases must be a list"]
 
-    if len(scenarios) < MIN_SCENARIO_COUNT:
-        errors.append(f"scenarios.json: expected at least {MIN_SCENARIO_COUNT} behavioral scenarios")
+    requests = json.loads((HERE / "routing_requests.json").read_bytes())
+    labels = json.loads((HERE / "routing_labels.json").read_bytes())
+    ids = [r["id"] for r in requests]
+    labeled = [key for family in labels for key in family["ids"]]
+    if len(set(ids)) != len(ids) or sorted(ids) != sorted(labeled):
+        errors.append("routing requests and labels must match one-to-one")
+    if (len({row["family"] for row in labels}) != len(labels)
+            or any(row["split"] not in ("dev", "test") for row in labels)):
+        errors.append("each routing family needs one dev or test split")
 
     scenario_by_id = {}
     for index, scenario in enumerate(scenarios):
@@ -110,6 +116,11 @@ def validate_contracts(scenario_doc, host_doc):
                 if not isinstance(turn, dict) or not isinstance(turn.get("prompt"), str) or not turn["prompt"].strip():
                     errors.append(f"{case_id or index}: turn {turn_index + 1} has no prompt")
                     continue
+                if turn.get("stage") in {"intent", "spec", "plan", "diagnosis_plan"} and turn.get("planning_risk") not in {"low", "high"}:
+                    errors.append(f"{case_id}: missing planning risk")
+                if case_id == "known_small_feature" and (turn.get("require_reviewer_subagent") is not True
+                        or turn.get("max_planner_dispatches") != 0 or turn.get("max_worker_dispatches") != 0):
+                    errors.append("known_small_feature requires only independent review")
                 probe_name = turn.get("probe")
                 if probe_name is not None and probe_name not in PROBE_SCRIPTS:
                     errors.append(f"{case_id or index}: turn {turn_index + 1} unknown probe {probe_name!r}")

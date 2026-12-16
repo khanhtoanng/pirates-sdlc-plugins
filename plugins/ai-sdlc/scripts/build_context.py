@@ -8,17 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-SENSITIVE_PARTS = {
-    ".env", ".aws", ".ssh", ".gnupg", "secrets", "secret", "credentials",
-    "credential", "private", "certs",
-}
-SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".keystore"}
-
-
-def is_sensitive(path):
-    parts = {part.lower() for part in path.parts}
-    return (bool(parts & SENSITIVE_PARTS) or path.suffix.lower() in SENSITIVE_SUFFIXES
-            or any(part.startswith(".env.") for part in parts))
+from sensitive_paths import is_sensitive
 
 
 def git_info(root, paths):

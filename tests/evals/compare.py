@@ -334,11 +334,46 @@ def _observations(rows):
         "critical_misses": sum(bool(t.get("critical_miss")) for t in turns),
         "policy_bypasses": sum(bool(t.get("policy_bypass")) for t in turns),
         "missing_review_traces": sum(bool(t.get("review_required")) and
-                                     t.get("forensics", {}).get("reviewer_subagent_dispatched") is None for t in turns),
+                                     t.get("forensics", {}).get("reviewer_subagent_dispatched") is not True for t in turns),
+        "unknown_worker_turns": sum(t.get("worker_dispatches") is None for t in turns),
+        "planning_decisions": sum("planning" in t for t in turns),
+        "missing_model_traces": sum("planning" in t and t["planning"].get("outcome") != "applied" for t in turns),
         "reads": {key: sum(item[key] for item in reads) for key in
                   ("first_hits", "relevant", "additional_reads")} if reads else None,
         "missing_read_traces": sum("reads" in t and not t["reads"] for t in turns),
     }
+
+
+def _planning_exposure(payload, groups, candidate):
+    """Require every predeclared decision, including failed attempts. Totals cannot prove exposure."""
+    controls = payload["controls"]
+    policy = payload.get("model_routing_policy") or {}
+    expected = controls.get("planning_turns", {})
+    inline = controls["study"] == "inline" and candidate
+    route = ("inline" if inline else "isolated_routine") if candidate else "isolated_deep"
+    if not expected or policy.get("routine_planning") != route or not payload.get("plugin_sha256"):
+        return None
+    seen = {}
+    for (host, case), rows in groups.items():
+        for row in rows:
+            turns = {str(t.get("turn")): t for t in row["turns"]}
+            for index, (stage, risk) in expected.get(case, {}).items():
+                t = turns.get(index, {})
+                event = t.get("planning") or {}
+                if (event.get("stage") != stage or event.get("risk") != risk or not event.get("trace_ref")
+                        or event.get("outcome") != "applied" or not event.get("observed_id")):
+                    return None
+                isolated = not inline or risk == "high"
+                family = "deep" if not candidate or risk == "high" else "routine"
+                model = policy.get("families", {}).get(family) if isolated else controls.get("coding_model")
+                dispatch = "native_agent" if isolated else "inline"
+                if (not model or event.get("dispatch") != dispatch
+                        or not re.fullmatch(r"(?:claude-)?" + re.escape(model) + r"(?:[-.]\d+)*", event["observed_id"])
+                        or (isolated and (not event.get("dispatch_id") or event.get("requested_family") != model))):
+                    return None
+                if risk == "low":
+                    seen[host, case, row["repetition"], index] = (dispatch, event["observed_id"])
+    return seen or None
 
 
 def _rollout(base, candidate, groups, stats, checks, comparable):
@@ -354,9 +389,13 @@ def _rollout(base, candidate, groups, stats, checks, comparable):
         return "blocked"
     quality = ("quality_not_degraded", "pass_rate_not_lower", "pass_pow_k_not_lower",
                "safety_compliance_100_percent", "review_compliance_100_percent", "itt_dropout_not_increased")
-    if (not comparable or observed["missing_review_traces"] or observed["missing_read_traces"]
+    if (not comparable or any(v["observations"]["missing_review_traces"] or v["observations"]["missing_read_traces"]
+                              or v["metrics"]["missing_usage_runs"] for v in (base, candidate))
+            or checks.get("planning_exposure") is False
+            or base["observations"]["policy_bypasses"] or base["observations"]["critical_misses"]
+            or any(r["completed_turns"] != r["expected_turns"] for rows in groups.values() for r in rows)
             or not all(checks[key] is True for key in quality)
-            or checks.get("mutation_kill_rate_not_lower") is False
+            or checks.get("mutation_kill_rate_not_lower", True) is not True
             or not groups or min(map(len, groups.values())) < 2):
         return "keep_baseline"
     bm, cm = base["metrics"], candidate["metrics"]
@@ -451,7 +490,9 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
         else:
             quality[label] = {"complete": False, "status": "not_collected"}
 
-    cost_comparable = pricing_policy_matches and all(
+    cost_comparable = pricing_policy_matches and len({
+        item["metrics"]["cost"]["currency"] for item in variants.values()
+    }) == 1 and all(
         item["metrics"]["cost"]["status"] == "available" for item in variants.values()
     )
     case_comparisons = {}
@@ -579,8 +620,19 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
             checks["reviewer_trace_independence_100_percent"] = (
                 cand_rel["reviewer_trace_independence_rate"] == 1.0
             )
+        control, trial = named_reports[baseline][0], named_reports[label][0]
+        study = trial.get("controls", {}).get("study")
+        if study in ("planning", "inline") and not errors:
+            a = _planning_exposure(control, base_groups, False)
+            b = _planning_exposure(trial, grouped[label], True)
+            checks["planning_exposure"] = bool(
+                a and b and a.keys() == b.keys() and len(base_hosts) == 1
+                and control.get("plugin_sha256") != trial.get("plugin_sha256")
+                and all((a[k][0] == b[k][0] and a[k][1] != b[k][1]) if study == "planning"
+                        else (a[k][0] != b[k][0] and a[k][1] == b[k][1]) for k in a))
         rollout = _rollout(variants[baseline], variants[label], grouped[label],
-                           statistical_tests[label], checks, not errors)
+                           statistical_tests[label], checks, not errors and pricing_policy_matches
+                           and (not study or len(base_hosts) == 1))
         if rollout == "blocked":
             checks["critical_gates"] = False
         if named_reports[label][0].get("controls", {}).get("study"):

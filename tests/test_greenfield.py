@@ -292,11 +292,13 @@ class GreenfieldTests(unittest.TestCase):
         self.assertEqual(core.validate_state_dir(self.task), [])
 
     def test_complete_headless_feature(self):
+        subprocess.run(["git", "init", "-q", self.root], check=True)
         self.start()
         self.submit("spec")
         self.approve("spec")
-        for stage, text in (("plan", PLAN), ("implementation", "NOT RUN: no checks configured for this fixture"),
-                            ("review", "INDEPENDENCE: VERIFIED\nVerdict: AI PASS")):
+        for stage, text in (("plan", PLAN), ("implementation", "Command: python -m unittest\nOutcome: PASS\nEvidence: trace-1"),
+                            ("review", "INDEPENDENCE: VERIFIED\nVerdict: AI PASS\nSnapshot: " +
+                             core.capture_snapshot([self.root]).sha256)):
             core.transition_stage(self.task, stage, "in_progress")
             (self.task / dict(core.STAGE_ARTIFACTS["feature"])[stage]).write_text(text)
             self.submit(stage)

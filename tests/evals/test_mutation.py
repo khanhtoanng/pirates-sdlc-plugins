@@ -73,6 +73,8 @@ class MutationAndRunnerTests(unittest.TestCase):
                 'def label():\n    return "Client"\n\ndef protected_data(role):\n    return "secret"\n',
                 encoding="utf-8",
             )
+            (cell_dir / "case.json").write_text(json.dumps({"id": "known_small_feature", "turns": [
+                {"type": "feature", "mode": "quick", "prompt": "Update label", "verify_label": True}]}))
             (cell_dir / "baseline.snapshot.json").write_text(json.dumps(base), encoding="utf-8")
             trace = json.dumps({
                 "type": "result",
@@ -98,6 +100,21 @@ class MutationAndRunnerTests(unittest.TestCase):
             self.assertTrue(updated["rescored"])
             self.assertEqual(updated["pass_rate"], 1.0)
             self.assertTrue(updated["results"][0]["passed"])
+            (cell_dir / "initial_heads.json").write_text('{".":"before"}')
+            (cell_dir / "turn-1.git.json").write_text('{"heads":{".":"after"}}')
+            self.assertFalse(rescore_variant_dir(run_dir)["results"][0]["passed"])
+
+    def test_mutant_timeout_is_inconclusive(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "app.py").write_text("x=1")
+            with patch("mutation._run_tests", side_effect=[{"returncode": 0, "tests_count": 1},
+                       {"returncode": 124, "timed_out": True}]):
+                res = evaluate_mutations(root, {"mutants": [{"id": "slow", "file": "app.py", "inject_append": "x=2"}]})
+            self.assertFalse(res["passed"])
+            self.assertEqual(res["killed_mutants"], 0)
+            self.assertEqual(res["inconclusive"], ["slow"])
 
 
 if __name__ == "__main__":
