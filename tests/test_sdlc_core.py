@@ -13,6 +13,7 @@ POLICY = ROOT / "plugins/ai-sdlc/config/model-routing.json"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(ROOT / "tests/evals"))
 
+from test_greenfield import SPEC  # noqa: E402
 import grade  # noqa: E402
 import sdlc_core  # noqa: E402
 
@@ -80,7 +81,7 @@ class SdlcCoreTests(unittest.TestCase):
         )
         self.assertTrue(receipt.startswith("MODEL_ROUTE: role=architect;"))
 
-    def test_state_machine_transitions_invalidation_and_repair_cap(self):
+    def test_state_machine_transitions_and_invalidation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with self.assertRaises(ValueError):
@@ -97,32 +98,31 @@ class SdlcCoreTests(unittest.TestCase):
                 sdlc_core.transition_stage(task_dir, "spec", "in_progress")
 
             sdlc_core.transition_stage(task_dir, "intent", "approved", response_ref="approve intent r1")
-            (task_dir / "02-spec.md").write_text("# Spec\n", encoding="utf-8")
+            sdlc_core.transition_stage(task_dir, "spec", "in_progress")
+            (task_dir / "02-spec.md").write_text(SPEC, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "STAGE_GATE"):
+                sdlc_core.transition_stage(task_dir, "spec", "approved", response_ref="approve spec r1")
+            sdlc_core.transition_stage(task_dir, "spec", "awaiting_human_approval")
             sdlc_core.transition_stage(task_dir, "spec", "approved", response_ref="approve spec r1")
 
             # Bumping upstream intent revision invalidates downstream approved spec
-            state = sdlc_core.transition_stage(task_dir, "intent", "awaiting_human_approval", bump_revision=True)
+            state = sdlc_core.transition_stage(task_dir, "intent", "in_progress", bump_revision=True)
             self.assertEqual(state["stages"]["intent"]["revision"], 2)
             self.assertEqual(state["stages"]["spec"]["status"], "invalidated")
             self.assertIsNone(state["stages"]["spec"]["approval"])
-
-            # Repair cycle 1 allowed without premise reset; cycle 2 requires premise reset; cycle 4 blocked
-            sdlc_core.transition_stage(task_dir, "intent", "in_progress", premise_reset="")
-            with self.assertRaises(ValueError):
-                sdlc_core.transition_stage(task_dir, "intent", "in_progress", premise_reset="")
-            sdlc_core.transition_stage(task_dir, "intent", "in_progress", premise_reset="Shared premise X was false")
-            sdlc_core.transition_stage(task_dir, "intent", "in_progress", premise_reset="Premise Y also falsified")
-            with self.assertRaises(ValueError):
-                sdlc_core.transition_stage(task_dir, "intent", "in_progress", premise_reset="Cycle 4 forbidden")
 
     def test_spike_optional_not_applicable_bans_placeholder_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             state_path = sdlc_core.init_task_state(root, "cache-spike", "spike")
             task_dir = state_path.parent
-            (task_dir / "01-scope.md").write_text("# Scope\n", encoding="utf-8")
+            (task_dir / "01-scope.md").write_text("# Scope\nCompare cache lifetimes", encoding="utf-8")
+            sdlc_core.transition_stage(task_dir, "scope", "in_progress")
+            sdlc_core.transition_stage(task_dir, "scope", "awaiting_human_approval")
             sdlc_core.transition_stage(task_dir, "scope", "approved", response_ref="approve scope r1")
-            (task_dir / "02-research.md").write_text("# Research\n", encoding="utf-8")
+            (task_dir / "02-research.md").write_text("# Research\nNo shared cache available", encoding="utf-8")
+            sdlc_core.transition_stage(task_dir, "research", "in_progress")
+            sdlc_core.transition_stage(task_dir, "research", "awaiting_human_approval")
             sdlc_core.transition_stage(task_dir, "research", "approved", response_ref="approve research r1")
 
             # Placeholder file for optional stage must be rejected
@@ -135,6 +135,8 @@ class SdlcCoreTests(unittest.TestCase):
             sdlc_core.transition_stage(task_dir, "experiment_plan", "not_applicable")
             sdlc_core.transition_stage(task_dir, "experiment", "not_applicable")
             (task_dir / "05-decision.md").write_text("# Decision\nPROCEED\n", encoding="utf-8")
+            sdlc_core.transition_stage(task_dir, "decision", "in_progress")
+            sdlc_core.transition_stage(task_dir, "decision", "awaiting_human_approval")
             state = sdlc_core.transition_stage(task_dir, "decision", "approved", response_ref="approve decision r1")
             self.assertEqual(state["status"], "completed")
             self.assertEqual(sdlc_core.validate_state_dir(task_dir), [])

@@ -17,7 +17,7 @@
 
 ## Repository boundaries
 
-- `plugins/ai-sdlc/scripts/`: executable Python guardrails (`sdlc_core.py`, `build_context.py`, `collect_lessons.py`)
+- `plugins/ai-sdlc/scripts/`: executable Python guardrails ([workflow and quality checks](docs/TASK_RECORDS.md), context and lessons)
 - `plugins/ai-sdlc/skills/` & `agents/`: lean runtime instructions for Claude Code and Cursor
 - `docs/`: human guides only (never loaded as agent instructions)
 - `tests/`: offline validators, unit tests, and opt-in host evaluation harness

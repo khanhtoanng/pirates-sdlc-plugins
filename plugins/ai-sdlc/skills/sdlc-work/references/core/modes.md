@@ -13,7 +13,7 @@
 ## Extended loop
 
 1. `sdlc_core.py state-init --root <task home> --task-id <slug> --task-type <type>`. `state.json` lists each stage and its artifact filename.
-2. Write only the current stage's artifact, then `sdlc_core.py lint-artifact --kind <kind> --path <file>`.
-3. `sdlc_core.py state-transition ... --status awaiting_human_approval`, show a short review card, and **end the turn**.
-4. Continue only after the owner approves that exact stage and revision (`--status approved --response-ref "<their words>"`). Requested changes: revise and use `--bump-revision`; downstream approvals are invalidated automatically.
+2. Start the next stage with `--status in_progress`. Draft its artifact and place attachments in `evidence/<stage>/`.
+3. `sdlc_core.py state-transition ... --status awaiting_human_approval`, validates and pins the files. Show the revision and **end the turn**.
+4. Continue only after the owner approves that exact stage and revision (`--status approved --response-ref "<their words>"`). For changes or missing pins, reopen with `--status in_progress --bump-revision`. Obtain fresh downstream approvals.
 5. If the task home is not writable, report `HANDOFF: NOT DURABLE` with a pasteable handoff.

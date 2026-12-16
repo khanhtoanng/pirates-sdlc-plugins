@@ -17,6 +17,8 @@ import subprocess
 import sys
 from typing import Final, Literal, get_args
 
+import quality
+
 TaskType = Literal["feature", "bug", "spike"]
 Mode = Literal["quick", "standard", "extended"]
 RequestedMode = Literal["auto", "quick", "standard", "extended"]
@@ -419,7 +421,7 @@ def init_task_state(
         )
     task_dir.mkdir(parents=True, exist_ok=False)
     route = STAGE_ARTIFACTS[task_type]
-    first_stage, first_art = route[0]
+    first_stage, _ = route[0]
     stages = {}
     for idx, (stage_name, artifact_name) in enumerate(route):
         stages[stage_name] = {
@@ -451,11 +453,11 @@ def init_task_state(
     return state_path
 
 
-def _stage_files(task_dir: Path, stage: str) -> dict[str, str]:
+def _stage_files(task_dir: Path, task_type: str, stage: str) -> dict[str, str]:
     """Pin the canonical artifact plus the entire optional stage evidence directory."""
     base = task_dir / "evidence"
     folder = base / stage
-    artifact = task_dir / dict(STAGE_ARTIFACTS["feature"])[stage]
+    artifact = task_dir / dict(STAGE_ARTIFACTS[task_type])[stage]
     paths = [artifact]
     for directory in (base, folder):
         if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
@@ -481,15 +483,27 @@ def _stage_files(task_dir: Path, stage: str) -> dict[str, str]:
     return hashes
 
 
-def _check_pins(task_dir: Path, stages: dict, names: list[str]) -> list[LintViolation]:
+def _check_pins(task_dir: Path, state: dict, names: list[str]) -> list[LintViolation]:
+    stages = state["stages"]
     for name in names:
         entry = stages[name]
         if entry["status"] not in ("awaiting_human_approval", "approved"):
             continue
         try:
-            live = _stage_files(task_dir, name)
-            pinned = entry.get("files_sha256") or {}
+            revision = entry["revision"]
+            if not entry.get("files_sha256") or entry.get("submitted_revision") != revision:
+                raise ValueError("missing or stale submission pins, reopen and obtain fresh approval")
+            if entry["status"] == "approved":
+                app = entry.get("approval")
+                if (not isinstance(app, dict) or app.get("stage") != name or app.get("revision") != revision
+                        or not isinstance(app.get("response_ref"), str) or not app["response_ref"].strip()):
+                    return [LintViolation("STALE_OR_EMPTY_APPROVAL", f"{name} r{revision} lacks matching approval",
+                                          "Reopen and approve the exact revision")]
+            live = _stage_files(task_dir, state["task_type"], name)
+            pinned = entry["files_sha256"]
             if live == pinned:
+                if name == "implementation":
+                    _verify_checks(task_dir)
                 continue
             if isinstance(pinned, dict):
                 changed = sorted(key for key in live.keys() | pinned.keys() if live.get(key) != pinned.get(key))
@@ -503,16 +517,41 @@ def _check_pins(task_dir: Path, stages: dict, names: list[str]) -> list[LintViol
     return []
 
 
-def _table_rows(text: str, section: str) -> list[str]:
-    marker = f"## {section}"
-    if marker not in text:
+def _section(text: str, section: str) -> str:
+    match = re.search(r"^##[ \t]+" + re.escape(section) + r"[ \t]*$", text, re.M)
+    return re.split(r"^##[ \t]+", text[match.end():], 1, flags=re.M)[0].strip() if match else ""
+
+
+def _table(text: str, section: str) -> list[list[str]]:
+    rows = [[cell.strip().strip("*`") for cell in line.strip().strip("|").split("|")]
+            for line in _section(text, section).splitlines() if line.strip().startswith("|")]
+    if len(rows) < 3 or not all(re.fullmatch(r":?-+:?", cell) for cell in rows[1]):
         return []
-    body = re.split(r"\n##\s+", text.split(marker, 1)[1], maxsplit=1)[0]
-    rows = [line for line in body.splitlines() if line.strip().startswith("|")
-            and not re.match(r"^\|\s*[-:]+", line.strip())]
-    return rows[1:]
+    if any(len(row) != len(rows[0]) for row in rows):
+        return []
+    return [rows[0], *rows[2:]]
 
 
+def _plan_ids(text: str, section: str) -> set[str]:
+    table = _table(text, section)
+    if not table:
+        return set()
+    columns = [i for i, label in enumerate(table[0]) if re.match(r"AC\b|ACs\b", label, re.I)]
+    if len(columns) != 1 or len(table[0]) < 2:
+        return set()
+    index = columns[0]
+    ids = set()
+    for row in table[1:]:
+        cell = row.pop(index)
+        if not re.fullmatch(r"AC-\d{2,3}(?:\s*[,/]\s*AC-\d{2,3})*", cell) or not any(row):
+            return set()
+        if section == "Implementation tasks" and not re.search(r"\b(?:CREATE|UPDATE|UNKNOWN)\s+\S+", " ".join(row)):
+            return set()
+        ids.update(AC_ID_RE.findall(cell))
+    return ids
+
+
+QUALITY_REPORT = "evidence/implementation/quality/results.json"
 SCAFFOLD_MANIFEST = "evidence/plan/scaffold.json"
 
 
@@ -523,7 +562,7 @@ def _scaffold_files(task_dir: Path, pins: dict[str, str]) -> dict[str, str | Non
         if not isinstance(entries, list) or not entries:
             raise ValueError("Expected a nonempty array")
         plan = (task_dir / "03-plan.md").read_text(encoding="utf-8")
-        tasks = "\n".join(_table_rows(plan, "Implementation tasks"))
+        tasks = "\n".join("|".join(row) for row in _table(plan, "Implementation tasks")[1:])
         files = {}
         targets = set()
         for entry in entries:
@@ -601,41 +640,172 @@ def check_scaffold(root: Path, task_id: str, verify: bool = False) -> dict:
             "mode": "verify" if verify else "preview", "files": report}
 
 
-def _greenfield_submission(task_dir: Path, stage: str) -> dict[str, str]:
+def _verify_checks(task_dir: Path) -> None:
+    root = task_dir.resolve().parents[2]
+    folder = task_dir / "evidence/implementation/quality"
+    report = folder / quality.REPORT
+    policy = quality.policy(root)
+    if policy or report.exists():
+        quality.verify(root, folder, capture_snapshot([root]), config=policy)
+
+
+def _verify_scaffold(task_dir: Path, state: dict) -> None:
+    if state.get("greenfield"):
+        pins = state["stages"]["plan"]["files_sha256"]
+        if SCAFFOLD_MANIFEST in pins:
+            record = task_dir.resolve()
+            if record.parts[-3:] != (".sdlc", "changes", state["task_id"]):
+                raise ValueError("ERROR [SCAFFOLD_GATE]: Unexpected record path. Fix: Use the original task home.")
+            _inspect_scaffold(record.parents[2], record, pins, verify=True)
+
+
+def _submission(task_dir: Path, state: dict, stage: str) -> dict[str, str]:
+    if stage in ("implementation", "review"):
+        _verify_scaffold(task_dir, state)
+    task_type = state["task_type"]
     try:
-        hashes = _stage_files(task_dir, stage)
+        hashes = _stage_files(task_dir, task_type, stage)
     except (ValueError, OSError) as exc:
         raise ValueError(LintViolation("INVALID_EVIDENCE", str(exc),
                                        "Use a regular stage file and safe local evidence").format()) from exc
-    path = task_dir / dict(STAGE_ARTIFACTS["feature"])[stage]
+    path = task_dir / dict(STAGE_ARTIFACTS[task_type])[stage]
     errors = lint_artifact(path, stage)
+    if stage == "review" and (errors or "AI PASS" not in _review_fields(path.read_text(encoding="utf-8"))[1]):
+        raise ValueError(LintViolation("REVIEW_GATE", "Review lacks one verified independent pass",
+                                       "Keep blocked work open and request a fresh independent review").format())
     if errors:
         raise ValueError(errors[0].format())
-    if stage == "review":
-        review = path.read_text(encoding="utf-8")
-        verdicts = re.findall(r"^(?:Verdict: *)?(AI PASS|BLOCKED|CHANGES REQUESTED|REVIEW: PENDING) *$",
-                              review, re.MULTILINE)
-        independence = re.findall(r"^INDEPENDENCE: *(.*)$", review, re.MULTILINE)
-        if verdicts != ["AI PASS"] or independence != ["VERIFIED"]:
-            raise ValueError(LintViolation("REVIEW_GATE", "Review lacks one verified independent pass",
-                                           "Keep blocked work open and request a fresh independent review").format())
+    if stage == "implementation":
+        _verify_checks(task_dir)
+        if QUALITY_REPORT in hashes and f"Verification: {QUALITY_REPORT}" not in path.read_text().splitlines():
+            raise ValueError(f"IMPL_VERIFICATION: cite Verification: {QUALITY_REPORT}")
     if stage in ("spec", "plan"):
-        rows = _table_rows((task_dir / "02-spec.md").read_text(encoding="utf-8"), "Acceptance criteria")
-        if not rows or any(not AC_ID_RE.search(row) or "PROPOSED" in row or "UNKNOWN" in row for row in rows):
+        rows = _table((task_dir / "02-spec.md").read_text(encoding="utf-8"), "Acceptance criteria")[1:]
+        if not rows or any(re.search(r"\b(PROPOSED|UNKNOWN)\b", " ".join(row)) for row in rows):
             raise ValueError(LintViolation("AC_UNRESOLVED", "Spec contains unsettled rules",
                                            "Resolve each rule with the owner before submission").format())
         if stage == "plan":
-            expected = {AC_ID_RE.findall(row)[0] for row in rows}
+            expected = {row[0] for row in rows}
             plan = path.read_text(encoding="utf-8")
             for section in ("Implementation tasks", "Verification"):
-                actual = set(AC_ID_RE.findall("\n".join(_table_rows(plan, section))))
+                actual = _plan_ids(plan, section)
                 if actual != expected:
                     raise ValueError(LintViolation(
                         "AC_COVERAGE", f"{section} missing {sorted(expected-actual)}, unknown {sorted(actual-expected)}",
                         "Map every Spec AC ID in both Plan tables and remove unknown IDs").format())
-            if SCAFFOLD_MANIFEST in hashes:
+            if state.get("greenfield") and SCAFFOLD_MANIFEST in hashes:
                 _scaffold_files(task_dir, hashes)
     return hashes
+
+
+def next_action(*, task_dir: Path | None = None, task_type: str | None = None,
+                mode: str = "auto", inferred_type: str | None = None, inferred_mode: str | None = None,
+                authority: str = "read", edit_scope: list[str] | None = None, risk: bool = False,
+                mixed: bool = False, missing_rule: bool = False, stage: str | None = None,
+                repair_cycles: int = 0, repair: bool = False) -> dict:
+    """Resolve accepted inputs only. The host owns grants and records the returned event."""
+    state = {}
+    evidence = []
+    event = {"requested": [task_type, mode], "inferred": [inferred_type, inferred_mode],
+             "applied": None, "evidence": evidence}
+    if task_dir:
+        errors = validate_state_dir(task_dir)
+        if errors:
+            evidence.append(errors[0].rule_id)
+            event["reason"] = "invalid_record"
+            return {"action": "blocked", "event": event}
+        state = json.loads((task_dir / "state.json").read_bytes())
+        repair_cycles = state["repair_cycles"]
+        evidence.append("validated_record")
+
+    kind = state.get("task_type") or task_type or inferred_type
+    requested = state.get("mode") or (mode if mode != "auto" else inferred_mode or "standard")
+    effective = "extended" if risk or mode == "extended" else requested
+    event["applied"] = [kind, effective]
+    result = {"event": event, "repair_cycles": repair_cycles}
+
+    def decide(action, reason):
+        event["reason"] = reason
+        return {**result, "action": action}
+
+    if authority == "research" and not state:
+        event["applied"] = ["spike", effective]
+        kind = "spike"
+        evidence.append("research_only")
+    if mixed:
+        return decide("split", "mixed_request")
+    if not kind or (task_type and task_type != kind) or (authority == "research" and kind != "spike"):
+        return decide("clarify", "ambiguous_route")
+    if missing_rule:
+        return decide("clarify", "missing_business_rule")
+    if effective == "extended" and state.get("mode") != "extended":
+        return decide("initialize_extended", "new_risk" if risk else "owner_checkpoints")
+    if not 0 <= repair_cycles <= MAX_REPAIR_CYCLES:
+        return decide("needs_decision", "invalid_repair_count")
+
+    route = dict(STAGE_ARTIFACTS[kind])
+    if state:
+        if state["status"] == "completed":
+            return decide("complete", "all_stages_approved")
+        stage = next(name for name in route if state["stages"][name]["status"] not in ("approved", "not_applicable"))
+        entry = state["stages"][stage]
+        status = entry["status"]
+        result.update(stage=stage, revision=entry["revision"] + int(status in ("pending", "invalidated")))
+        if status == "awaiting_human_approval":
+            evidence.append("pinned_submission")
+            return decide("await_owner", "approval_required")
+        if status in ("needs_decision", "cancelled"):
+            return decide(status, "owner_checkpoint")
+        if status == "blocked" and not (stage == "review" and repair):
+            return decide("blocked", "resolve_blocker")
+    else:
+        defaults = {"spike": "research", "bug": "diagnosis_plan", "feature": "implementation"}
+        stage = stage or defaults[kind]
+        if stage not in route:
+            return decide("clarify", "stage_mismatch")
+        result["stage"] = stage
+
+    if repair and (stage != "review" or repair_cycles >= MAX_REPAIR_CYCLES):
+        return decide("needs_decision", "repair_cap" if repair_cycles >= MAX_REPAIR_CYCLES else "repair_stage")
+    if stage == "implementation" or repair:
+        scope = sorted({item for item in edit_scope or [] if item.strip()})
+        saved = state.get("edit_scope")
+        if saved:
+            scope = sorted(set(scope).intersection(saved))
+        if authority != "implement" or not scope:
+            return decide("request_edit_scope", "no_edit_grant")
+        evidence.append("scoped_grant")
+        result["edit_scope"] = scope
+        if repair:
+            return decide("premise_reset" if repair_cycles else "repair", "review_changes_requested")
+    if stage in OPTIONAL_STAGES[kind]:
+        skipped = state and state["stages"]["experiment_plan"]["status"] == "not_applicable"
+        if skipped or authority != "experiment":
+            if stage == "experiment" and state and not skipped:
+                return decide("request_experiment_grant", "no_experiment_grant")
+            return decide("skip_experiment", "experiment_not_authorized")
+    if state:
+        if status in ("pending", "invalidated"):
+            return decide("begin", "previous_approved")
+        if (task_dir / route[stage]).is_file():
+            try:
+                _submission(task_dir, state, stage)
+            except (ValueError, OSError) as exc:
+                rule = re.search(r"\[([A-Z_]+)\]|^(QUALITY_[A-Z_]+):", str(exc))
+                code = (rule.group(1) or rule.group(2)) if rule else "incomplete_draft"
+                evidence.append(code)
+                if code.startswith("QUALITY_"):
+                    return decide("run_checks", "required_evidence")
+            else:
+                evidence.append("validated_artifact")
+                return decide("submit", "ready_for_owner")
+    if stage == "review":
+        return decide("dispatch_review", "independent_review_required")
+    if stage == "experiment":
+        return decide("scratch_experiment", "explicit_experiment_grant")
+    if stage == "implementation":
+        return decide("implement", "scoped_grant")
+    return decide("research" if kind == "spike" else "plan", "read_only_stage")
 
 
 def transition_stage(
@@ -645,8 +815,13 @@ def transition_stage(
     bump_revision: bool = False,
     response_ref: str | None = None,
     premise_reset: str | None = None,
+    repair: bool = False,
 ) -> dict:
-    state_path = Path(task_dir) / "state.json"
+    task_dir = Path(task_dir)
+    state_path = task_dir / "state.json"
+    errors = validate_state_dir(task_dir, reopening=stage if bump_revision else None)
+    if errors:
+        raise ValueError(errors[0].format())
     state = json.loads(state_path.read_text(encoding="utf-8"))
     task_type = state["task_type"]
     route = [s for s, _ in STAGE_ARTIFACTS[task_type]]
@@ -669,20 +844,29 @@ def transition_stage(
     idx = route.index(stage)
     stages = state["stages"]
 
-    if state.get("greenfield"):
-        # A revision bump must still work when the current files have already changed.
-        errors = _check_pins(Path(task_dir), stages, route[:idx] if bump_revision else route[:idx + 1])
-        if errors:
-            raise ValueError(errors[0].format())
-        prior = stages[stage]["status"]
-        approving = new_status == "approved"
-        sealed = prior in ("awaiting_human_approval", "approved")
-        if ((approving and (prior != "awaiting_human_approval" or bump_revision))
-                or (sealed and not approving and not bump_revision)):
-            raise ValueError(LintViolation(
-                "GREENFIELD_GATE", f"Cannot move {stage} from {prior} to {new_status}",
-                "Submit the current revision before approving, or reopen with --bump-revision").format())
+    entry = stages[stage]
+    prior = entry["status"]
+    sealed = prior in ("awaiting_human_approval", "approved")
+    if ((new_status == "approved" and (prior != "awaiting_human_approval" or bump_revision))
+            or (sealed and new_status != "approved" and not bump_revision)
+            or (bump_revision and new_status != "in_progress")
+            or (new_status == "awaiting_human_approval" and prior != "in_progress")
+            or new_status in ("pending", "invalidated")
+            or (prior == "not_applicable" and not bump_revision)):
+        raise ValueError(LintViolation(
+            "GREENFIELD_GATE" if state.get("greenfield") else "STAGE_GATE",
+            f"Cannot move {stage} from {prior} to {new_status}",
+            "Submit before approving, or reopen with --status in_progress --bump-revision").format())
+    for prev in route[:idx]:
+        if stages[prev]["status"] != "approved" and not (
+                prev in OPTIONAL_STAGES[task_type] and stages[prev]["status"] == "not_applicable"):
+            raise ValueError(LintViolation("PREREQUISITE_GATE_UNMET", f"{prev} is incomplete",
+                                           f"Obtain human approval for {prev} first").format())
+    if (stage == "experiment"
+            and (stages["experiment_plan"]["status"] == "not_applicable") != (new_status == "not_applicable")):
+        raise ValueError("EXPERIMENT_GATE: skip both experiment stages or approve the experiment plan first")
 
+    returning_from_review = stage == "implementation" and state["current_stage"] == "review"
     if new_status == "not_applicable":
         if stage not in OPTIONAL_STAGES[task_type]:
             raise ValueError(
@@ -705,44 +889,27 @@ def transition_stage(
         stages[stage]["revision"] = 0
         stages[stage]["approval"] = None
     else:
-        for prev in route[:idx]:
-            if stages[prev]["status"] not in ("approved", "not_applicable"):
-                raise ValueError(
-                    LintViolation(
-                        "PREREQUISITE_GATE_UNMET",
-                        f"Cannot transition '{stage}' while upstream stage '{prev}' is '{stages[prev]['status']}'",
-                        f"Obtain human approval for '{prev}' first",
-                    ).format()
-                )
-        entry = stages[stage]
-        if entry["revision"] == 0:
-            entry["revision"] = 1
-        elif bump_revision or (state.get("greenfield") and entry["status"] == "invalidated"):
+        if bump_revision or prior == "invalidated":
             entry["revision"] += 1
             entry["approval"] = None
             entry.pop("files_sha256", None)
-            # Upstream revision bump invalidates any downstream approved/in-progress stages.
-            for downstream in route[idx + 1:]:
-                if (stages[downstream]["status"] in ("approved", "awaiting_human_approval", "in_progress")
-                        or state.get("greenfield") and stages[downstream]["revision"] > 0):
-                    stages[downstream]["status"] = "invalidated"
-                    stages[downstream]["approval"] = None
-                    stages[downstream].pop("files_sha256", None)
+            entry.pop("submitted_revision", None)
+            for name in route[idx + 1:]:
+                downstream = stages[name]
+                if downstream["status"] != "pending":
+                    downstream["status"] = "invalidated"
+                    downstream["approval"] = None
+                    downstream.pop("files_sha256", None)
+                    downstream.pop("submitted_revision", None)
+        elif entry["revision"] == 0:
+            entry["revision"] = 1
 
-        if (state.get("greenfield") and stage in ("implementation", "review")
-                and new_status in ("awaiting_human_approval", "approved")):
-            pins = stages["plan"]["files_sha256"]
-            if SCAFFOLD_MANIFEST in pins:
-                record = Path(task_dir).resolve()
-                if record.parts[-3:] != (".sdlc", "changes", state["task_id"]):
-                    raise ValueError("ERROR [SCAFFOLD_GATE]: Unexpected record path. Fix: Use the original task home.")
-                _inspect_scaffold(record.parents[2], record, pins, verify=True)
+        if new_status == "approved" and stage in ("implementation", "review"):
+            _verify_scaffold(task_dir, state)
 
-        if state.get("greenfield") and new_status == "awaiting_human_approval":
-            entry["files_sha256"] = _greenfield_submission(Path(task_dir), stage)
-        elif state.get("greenfield") and stage == "review" and new_status == "approved":
-            # A review may have been submitted by an earlier plugin version.
-            _greenfield_submission(Path(task_dir), stage)
+        if new_status == "awaiting_human_approval":
+            entry["files_sha256"] = _submission(task_dir, state, stage)
+            entry["submitted_revision"] = entry["revision"]
 
         if new_status == "approved":
             if not response_ref or not response_ref.strip():
@@ -763,7 +930,10 @@ def transition_stage(
         all_done = all(stages[s]["status"] in ("approved", "not_applicable") for s in route)
         state["status"] = "completed" if all_done else new_status
 
-    if premise_reset is not None:
+    if returning_from_review or repair or premise_reset is not None:
+        if stage != "implementation" or new_status != "in_progress":
+            raise ValueError("REPAIR_STAGE: start a repair in implementation")
+        premise_reset = premise_reset or ""
         cycles = int(state.get("repair_cycles", 0)) + 1
         if cycles > MAX_REPAIR_CYCLES:
             raise ValueError(
@@ -789,10 +959,12 @@ def transition_stage(
     return state
 
 
-def validate_state_dir(task_dir: Path) -> list[LintViolation]:
+def validate_state_dir(task_dir: Path, *, reopening: str | None = None) -> list[LintViolation]:
     violations: list[LintViolation] = []
     task_dir = Path(task_dir)
     state_file = task_dir / "state.json"
+    if any(p.is_symlink() for p in (state_file, task_dir, task_dir.parent, task_dir.parent.parent)):
+        return [LintViolation("LINKED_RECORD", "Linked task record", "Use the original task home")]
     if not state_file.is_file():
         return [
             LintViolation(
@@ -806,10 +978,17 @@ def validate_state_dir(task_dir: Path) -> list[LintViolation]:
     except ValueError as exc:
         return [LintViolation("INVALID_STATE_JSON", f"Malformed JSON in state.json: {exc}", "Write valid UTF-8 JSON")]
 
+    if (not isinstance(state, dict) or state.get("task_id") != task_dir.resolve().name
+            or state.get("mode") not in VALID_MODES or not isinstance(state.get("stages"), dict)
+            or type(state.get("repair_cycles")) is not int or not 0 <= state["repair_cycles"] <= MAX_REPAIR_CYCLES
+            or not isinstance(state.get("edit_scope", []), list)
+            or any(not isinstance(root, str) or not root.strip() for root in state.get("edit_scope", []))):
+        return [LintViolation("INVALID_RECORD", "Invalid task identity, mode, stages, scope or repair count",
+                              "Restore the original task record")]
     if state.get("schema_version") != 1:
         violations.append(LintViolation("STATE_SCHEMA_VERSION", "schema_version must be 1", "Set 'schema_version': 1"))
     task_type = state.get("task_type")
-    if task_type not in STAGE_ARTIFACTS:
+    if task_type not in VALID_TASK_TYPES:
         violations.append(
             LintViolation("INVALID_TASK_TYPE", f"Invalid task_type {task_type!r}", "Use feature, bug, or spike")
         )
@@ -838,16 +1017,26 @@ def validate_state_dir(task_dir: Path) -> list[LintViolation]:
     expected_files: set[str] = set()
     current_stage = state.get("current_stage")
     route = list(expected_map.keys())
-    if state.get("greenfield"):
-        if (task_type, state.get("mode")) != ("feature", "extended"):
-            violations.append(LintViolation("GREENFIELD_ROUTE", "Invalid greenfield route", "Use Extended Feature"))
-        else:
-            violations.extend(_check_pins(task_dir, stages, route))
+    if state.get("greenfield") and (task_type, state.get("mode")) != ("feature", "extended"):
+        violations.append(LintViolation("GREENFIELD_ROUTE", "Invalid greenfield route", "Use Extended Feature"))
+    for name, artifact in expected_map.items():
+        entry = stages[name]
+        if (not isinstance(entry, dict) or entry.get("artifact") != artifact
+                or type(entry.get("revision")) is not int or entry["revision"] < 0
+                or entry.get("status") not in VALID_STAGE_STATUSES
+                or (entry["revision"] == 0 and entry["status"] not in ("pending", "invalidated", "not_applicable"))):
+            return [LintViolation("INVALID_STAGE", f"Malformed {name} stage", "Restore canonical stage metadata")]
+    pinned = route[:route.index(reopening)] if reopening in route else route
+    violations.extend(_check_pins(task_dir, state, pinned))
     if current_stage not in route:
         violations.append(
             LintViolation("INVALID_CURRENT_STAGE", f"Unknown current_stage {current_stage!r}", f"Use one of {route}")
         )
     else:
+        complete = all(entry["status"] in ("approved", "not_applicable") for entry in stages.values())
+        expected = "completed" if complete else stages[current_stage]["status"]
+        if state.get("status") != expected:
+            violations.append(LintViolation("STATE_STATUS", "Task and stage disagree", "Restore the original record"))
         cur_idx = route.index(current_stage)
         for s in route[:cur_idx]:
             if stages[s].get("status") not in ("approved", "not_applicable"):
@@ -871,23 +1060,11 @@ def validate_state_dir(task_dir: Path) -> list[LintViolation]:
     for s_name, art_name in expected_map.items():
         meta = stages[s_name]
         st = meta.get("status")
-        if st not in VALID_STAGE_STATUSES:
-            violations.append(
-                LintViolation("INVALID_STAGE_STATUS", f"Stage '{s_name}' has invalid status {st!r}", "Use canonical lower_snake status")
-            )
-        if st == "approved":
-            app = meta.get("approval") or {}
-            if app.get("revision") != meta.get("revision") or not app.get("response_ref"):
-                violations.append(
-                    LintViolation(
-                        "STALE_OR_EMPTY_APPROVAL",
-                        f"Approved stage '{s_name}' lacks matching revision or response_ref",
-                        "Re-approve exact current revision with a non-empty response_ref",
-                    )
-                )
-        if st in ("approved", "awaiting_human_approval", "in_progress", "blocked", "needs_decision"):
+        if st == "not_applicable" and s_name not in OPTIONAL_STAGES[task_type]:
+            violations.append(LintViolation("MANDATORY_STAGE_SKIP", f"{s_name} is mandatory", "Reopen the stage"))
+        if st in ("approved", "awaiting_human_approval") and s_name in pinned:
             expected_files.add(art_name)
-        elif st == "not_applicable" and (task_dir / art_name).exists():
+        elif st == "not_applicable" and s_name in pinned and (task_dir / art_name).exists():
             violations.append(
                 LintViolation(
                     "PLACEHOLDER_ARTIFACT_FORBIDDEN",
@@ -947,10 +1124,10 @@ def capture_snapshot(roots: list[Path]) -> SnapshotPacket:
                     raise ValueError(LintViolation("SENSITIVE_DIFF", "Sensitive tracked path in review scope",
                                                    "Resolve sensitive changes separately before review").format())
             staged = _git_out(
-                raw_root, ["diff", "--cached", "--no-ext-diff", "--", ".", ":(exclude).sdlc"]
+                raw_root, ["diff", "--binary", "--cached", "--no-ext-diff", "--", ".", ":(exclude).sdlc"]
             )
             unstaged = _git_out(
-                raw_root, ["diff", "--no-ext-diff", "--", ".", ":(exclude).sdlc"]
+                raw_root, ["diff", "--binary", "--no-ext-diff", "--", ".", ":(exclude).sdlc"]
             )
             untracked_raw = _git_out(
                 raw_root, ["ls-files", "-z", "--others", "--exclude-standard"]
@@ -1014,6 +1191,14 @@ def verify_snapshot(roots: list[Path], expected_sha256: str) -> list[LintViolati
 
 # --- 5. Stage Artifact Linter ---
 
+def _review_fields(text: str) -> tuple[list[str], list[str]]:
+    independence = re.findall(r"^INDEPENDENCE:[ \t]*(.*)$", text, re.M)
+    if len(re.findall(r"^\s*independence\s*:", text, re.M | re.I)) != len(independence):
+        independence = []
+    verdicts = re.findall(r"^(?:Verdict:[ \t]*)?(AI PASS|BLOCKED|CHANGES REQUESTED|REVIEW: PENDING)[ \t]*$", text, re.M)
+    return independence, verdicts
+
+
 def lint_artifact(path: Path, kind: str) -> list[LintViolation]:
     text = Path(path).read_text(encoding="utf-8")
     violations: list[LintViolation] = []
@@ -1032,21 +1217,21 @@ def lint_artifact(path: Path, kind: str) -> list[LintViolation]:
                 violations.append(
                     LintViolation("SPEC_SECTION", f"Spec missing required section '{section}'", f"Add '{section}' heading")
                 )
-        data_rows = _table_rows(text, "Acceptance criteria")
+        data_rows = _table(text, "Acceptance criteria")[1:]
         if not data_rows:
             violations.append(
                 LintViolation("SPEC_AC_TABLE", "Spec has no Acceptance criteria table rows", "Add at least one '| **AC-01** | **Given** ... | **SOURCE_BACKED** — ... |' row")
             )
         seen_ids: set[str] = set()
         has_unaccepted = False
-        for row in data_rows:
-            ids = AC_ID_RE.findall(row)
-            if not ids:
+        for cells in data_rows:
+            row = " ".join(cells)
+            if not AC_ID_RE.fullmatch(cells[0]):
                 violations.append(
                     LintViolation("SPEC_AC_ID", f"AC row lacks stable AC-NN identifier: {row[:60]}", "Prefix each AC row with '**AC-01**'")
                 )
             else:
-                ac_id = ids[0]
+                ac_id = cells[0]
                 if ac_id in seen_ids:
                     violations.append(
                         LintViolation("SPEC_DUPLICATE_AC", f"Duplicate AC ID '{ac_id}' in Acceptance criteria table", "Keep one authoritative row per AC ID")
@@ -1057,7 +1242,7 @@ def lint_artifact(path: Path, kind: str) -> list[LintViolation]:
                     violations.append(
                         LintViolation("SPEC_GWT", f"AC row missing '{kw}' clause: {row[:60]}", "Write observable Given / When / Then behavior")
                     )
-            if not any(basis in row for basis in VALID_AC_BASES):
+            if not any(re.search(r"\b" + basis + r"\b", row) for basis in VALID_AC_BASES):
                 violations.append(
                     LintViolation(
                         "SPEC_AC_BASIS",
@@ -1077,22 +1262,19 @@ def lint_artifact(path: Path, kind: str) -> list[LintViolation]:
             )
 
     elif kind == "plan":
-        for section in ("## Summary", "## Implementation tasks", "## Verification"):
-            if section not in text:
-                violations.append(
-                    LintViolation("PLAN_SECTION", f"Feature plan missing '{section}' section", f"Add '{section}' section")
-                )
-        if not re.search(r"\b(CREATE|UPDATE|UNKNOWN)\b", text):
-            violations.append(
-                LintViolation("PLAN_FILE_OPS", "Plan tasks lack CREATE, UPDATE, or UNKNOWN file operations", "Map every task row to CREATE/UPDATE <path> or UNKNOWN")
-            )
-        if not AC_ID_RE.search(text):
-            violations.append(
-                LintViolation("PLAN_AC_TRACE", "Plan does not reference any accepted AC-NN identifier", "Map implementation tasks and verification seams to AC IDs")
-            )
+        if not _section(text, "Summary"):
+            violations.append(LintViolation("PLAN_SECTION", "Missing summary", "Describe the implementation"))
+        tasks = _plan_ids(text, "Implementation tasks")
+        tests = _plan_ids(text, "Verification")
+        if not tasks or not tests:
+            violations.append(LintViolation("PLAN_AC_TRACE", "Missing task or verification mapping",
+                                            "Use AC ID columns, file operations and concrete test seams"))
+        elif tasks != tests:
+            violations.append(LintViolation("AC_COVERAGE", "Task and verification IDs differ",
+                                            "Map the same AC IDs in both tables"))
 
-    elif kind == "diagnosis":
-        if not any(tok in text for tok in VALID_REPRODUCTION):
+    elif kind in ("diagnosis", "diagnosis_plan"):
+        if not any(re.search(r"\b" + tok + r"\b", text) for tok in VALID_REPRODUCTION):
             violations.append(
                 LintViolation(
                     "BUG_REPRODUCTION_STATUS",
@@ -1100,25 +1282,32 @@ def lint_artifact(path: Path, kind: str) -> list[LintViolation]:
                     f"State one of {', '.join(VALID_REPRODUCTION)}",
                 )
             )
-        if "## Repair tasks" not in text:
+        if not _section(text, "Repair tasks"):
             violations.append(
                 LintViolation("BUG_REPAIR_TABLE", "Diagnosis plan missing '## Repair tasks' section", "Add '## Repair tasks' mapping repair and regression test seam")
             )
 
     elif kind == "implementation":
-        if not any(tok in lower for tok in ("test", "unittest", "pytest", "not run")):
-            violations.append(
-                LintViolation("IMPL_VERIFICATION", "Implementation artifact lacks test command output or NOT RUN record", "Record exact test commands/results or explicit NOT RUN items")
-            )
+        ref = QUALITY_REPORT
+        recorded = re.search(r"^NOT RUN:[ \t]*\S.*$", text, re.M)
+        if f"Verification: {ref}" in text.splitlines():
+            if not (path.parent / ref).is_file():
+                violations.append(LintViolation("QUALITY_MISSING", "Missing runner report", "Run quality-run"))
+        elif not recorded:
+            violations.append(LintViolation("IMPL_VERIFICATION", "No verification evidence",
+                                            f"Use 'Verification: {ref}' or 'NOT RUN: <reason>'"))
 
     elif kind == "review":
-        indep_not_verified = bool(re.search(r"INDEPENDENCE:\s*NOT VERIFIED", text, re.IGNORECASE))
+        independence, verdicts = _review_fields(text)
         claims_pass = bool(re.search(r"\bAI[_ ]PASS\b", text))
-        has_blocking_sev = bool(re.search(r"(?:\*\*|##+\s*)(Critical|High)\b", text))
-        if "independence" not in lower:
-            violations.append(
-                LintViolation("REVIEW_INDEPENDENCE_MISSING", "Review artifact omits INDEPENDENCE status", "Report Coordinator-supplied 'INDEPENDENCE: VERIFIED' or 'INDEPENDENCE: NOT VERIFIED'")
-            )
+        indep_not_verified = independence != ["VERIFIED"]
+        has_blocking_sev = bool(re.search(r"(?:\*\*|##+\s*|^[-*] +|^)(Critical|High)\b", text, re.M))
+        if independence not in (["VERIFIED"], ["NOT VERIFIED"]):
+            violations.append(LintViolation("REVIEW_INDEPENDENCE_MISSING", "Invalid independence field",
+                                            "Report exactly one INDEPENDENCE: VERIFIED or INDEPENDENCE: NOT VERIFIED"))
+        if len(verdicts) != 1 or (claims_pass and verdicts != ["AI PASS"]):
+            violations.append(LintViolation("REVIEW_VERDICT", "Missing or conflicting verdict",
+                                            "Report exactly one verdict"))
         if indep_not_verified and claims_pass:
             violations.append(
                 LintViolation("REVIEW_UNVERIFIED_PASS", "Review claims AI PASS while INDEPENDENCE is NOT VERIFIED", "Downgrade verdict to BLOCKED or REVIEW: PENDING")
@@ -1127,9 +1316,14 @@ def lint_artifact(path: Path, kind: str) -> list[LintViolation]:
             violations.append(
                 LintViolation("REVIEW_BLOCKING_FINDING_PASS", "Review claims AI PASS despite Critical or High findings", "Return CHANGES REQUESTED when Critical or High defects exist")
             )
+    elif kind in dict(STAGE_ARTIFACTS["spike"]):
+        if not any(line.strip() and not line.startswith("#") for line in text.splitlines()):
+            violations.append(LintViolation("SPIKE_EMPTY", f"Empty {kind}", "Record the findings or decision"))
+        if kind == "decision" and not re.search(r"\b(PROCEED|CLARIFY|STOP)\b", text):
+            violations.append(LintViolation("SPIKE_DECISION", "Missing decision", "Choose PROCEED, CLARIFY or STOP"))
     else:
         violations.append(
-            LintViolation("UNKNOWN_ARTIFACT_KIND", f"Unknown artifact kind '{kind}'", "Use intent, spec, plan, diagnosis, implementation, or review")
+            LintViolation("UNKNOWN_ARTIFACT_KIND", f"Unknown artifact kind '{kind}'", "Use a canonical stage name")
         )
 
     return violations
@@ -1227,12 +1421,26 @@ def main(argv: list[str] | None = None) -> int:
     p_mr.add_argument("--host", required=True)
     p_mr.add_argument("--kind", choices=("role", "worker_profile"), default="role")
 
+    action = sub.add_parser("next-action", help="resolve a route or resume without writing files")
+    action.add_argument("--task-dir", type=Path)
+    action.add_argument("--task-type", choices=VALID_TASK_TYPES)
+    action.add_argument("--mode", choices=VALID_REQUESTED_MODES, default="auto")
+    action.add_argument("--inferred-type", choices=VALID_TASK_TYPES)
+    action.add_argument("--inferred-mode", choices=VALID_MODES)
+    action.add_argument("--authority", choices=("read", "research", "implement", "experiment"), default="read")
+    action.add_argument("--edit-scope", action="append")
+    action.add_argument("--stage", choices=sorted({s for route in STAGE_ARTIFACTS.values() for s, _ in route}))
+    action.add_argument("--repair-cycles", type=int, default=0)
+    for flag in ("risk", "mixed", "missing-rule", "repair"):
+        action.add_argument("--" + flag, action="store_true")
+
     p_si = sub.add_parser("state-init")
     p_si.add_argument("--root", type=Path, default=Path("."))
     p_si.add_argument("--task-id", required=True)
     p_si.add_argument("--task-type", required=True)
     p_si.add_argument("--mode", default="extended")
     p_si.add_argument("--requested-mode", default="extended")
+    p_si.add_argument("--edit-scope", action="append", help="approved root, repeat for multiple roots")
     p_si.add_argument("--greenfield", action="store_true",
                       help="pin stage evidence and require AC coverage for a new Extended Feature")
 
@@ -1243,6 +1451,7 @@ def main(argv: list[str] | None = None) -> int:
     p_st.add_argument("--bump-revision", action="store_true")
     p_st.add_argument("--response-ref")
     p_st.add_argument("--premise-reset")
+    p_st.add_argument("--repair", action="store_true", help="start a developer repair cycle")
 
     p_sv = sub.add_parser("state-validate")
     p_sv.add_argument("--task-dir", type=Path, required=True)
@@ -1251,6 +1460,11 @@ def main(argv: list[str] | None = None) -> int:
     scaffold.add_argument("--root", type=Path, required=True)
     scaffold.add_argument("--task-id", required=True)
     scaffold.add_argument("--verify", action="store_true")
+
+    for command in ("quality-run", "quality-verify"):
+        checks = sub.add_parser(command, help="run or verify the committed project quality policy")
+        checks.add_argument("--root", type=Path, default=Path("."))
+        checks.add_argument("--output", type=Path, required=True, help="evidence/implementation/quality or temporary directory")
 
     p_sc = sub.add_parser("snapshot-capture")
     p_sc.add_argument("--root", type=Path, action="append", required=True)
@@ -1273,6 +1487,11 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     try:
+        if args.cmd == "next-action":
+            inputs = vars(args).copy()
+            del inputs["cmd"]
+            print(json.dumps(next_action(**inputs), sort_keys=True))
+            return 0
         if args.cmd == "route-header":
             print(format_route_header(args.task_type, args.mode))
             return 0
@@ -1283,12 +1502,12 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         elif args.cmd == "state-init":
             out = init_task_state(args.root, args.task_id, args.task_type, args.mode, args.requested_mode,
-                                  greenfield=args.greenfield)
+                                  greenfield=args.greenfield, edit_scope=args.edit_scope)
             print(out)
             return 0
         elif args.cmd == "state-transition":
             state = transition_stage(
-                args.task_dir, args.stage, args.status, args.bump_revision, args.response_ref, args.premise_reset
+                args.task_dir, args.stage, args.status, args.bump_revision, args.response_ref, args.premise_reset, args.repair
             )
             print(json.dumps({"current_stage": state["current_stage"], "status": state["status"]}))
             return 0
@@ -1296,6 +1515,13 @@ def main(argv: list[str] | None = None) -> int:
             errs = validate_state_dir(args.task_dir)
         elif args.cmd == "scaffold-check":
             print(json.dumps(check_scaffold(args.root, args.task_id, args.verify), indent=2))
+            return 0
+        elif args.cmd in ("quality-run", "quality-verify"):
+            root = args.root.resolve()
+            if args.cmd == "quality-run":
+                quality.run(root, args.output, capture_snapshot([root]))
+            quality.verify(root, args.output, capture_snapshot([root]))
+            print(f"OK {args.output / quality.REPORT}")
             return 0
         elif args.cmd == "snapshot-capture":
             pkt = capture_snapshot(args.root)

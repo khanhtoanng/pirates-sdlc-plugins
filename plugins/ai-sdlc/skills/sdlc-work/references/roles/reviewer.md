@@ -11,4 +11,4 @@
    - Verify real failure-detecting test assertions (`practices/tdd.md`).
 3. If static read-only inspection cannot settle a high-impact runtime suspicion, emit `FALSIFICATION_PROBE` (`target`, `input`, `expected`, `suspected`) and return `BLOCKED` so Coordinator can run one read-only `verifier` probe on the pinned snapshot.
 4. Report concrete findings (`Critical`, `High`, `Medium`, `Low`) with **What**, **Trigger**, **Smallest safe fix**, **Impact**, and `path:line`. Omit style-only preferences.
-5. Lint output (`sdlc_core.py lint-artifact --kind review`) and return `AI PASS`, `CHANGES REQUESTED`, or `BLOCKED` (never edit source or delegate).
+5. Return separate lines for `INDEPENDENCE: VERIFIED` or `INDEPENDENCE: NOT VERIFIED` and `Verdict: AI PASS`, `Verdict: CHANGES REQUESTED` or `Verdict: BLOCKED`. Stay read-only.

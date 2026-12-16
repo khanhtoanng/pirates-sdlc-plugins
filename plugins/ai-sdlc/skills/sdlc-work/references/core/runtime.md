@@ -18,8 +18,8 @@
 
 ## Repair loop
 
-- At most 3 Developer-fix → fresh-review cycles ending in `CHANGES REQUESTED`; then return `NEEDS DECISION` to the owner (`state-transition --premise-reset` enforces the cap and cycle 2–3 reset note).
-- Before cycle 2 or 3, Developer writes a **Premise Reset**: the assumption shared by the failed attempts and a live test of it.
+- After `CHANGES REQUESTED`, reopen Implementation with `--status in_progress --bump-revision`. This counts one repair. After three repairs, return `NEEDS DECISION`.
+- Before cycle 2 or 3, supply `--premise-reset` describing the assumption shared by the failed attempts and a live test of it.
 - If Reviewer returns `BLOCKED` with a `FALSIFICATION_PROBE`, you may run one read-only `verifier` worker on the same pinned snapshot, then dispatch a fresh Reviewer with the probe output. This does not count as a repair cycle.
 
 ## Human handoffs

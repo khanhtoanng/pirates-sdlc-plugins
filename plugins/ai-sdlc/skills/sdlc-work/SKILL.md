@@ -13,9 +13,9 @@ disable-model-invocation: true
 
 ## 1. Route
 
-1. Read `references/core/routing.md` (pick the task type) and `references/core/runtime.md` (authority and evidence rules).
-2. Read `references/core/modes.md` to pick the mode. It is required for `extended` and `resume`.
-3. Line 1 of every final answer is the exact output of `sdlc_core.py route-header --task-type <type> --mode <mode>`. No text before it.
+1. Run `next-action` with the explicit `--task-type` and `--mode`, or `--task-dir` for an Extended resume. Supply current `--authority` and `--edit-scope` separately. Only the host or owner grants edits.
+2. For ambiguity, use [routing](references/core/routing.md) and [modes](references/core/modes.md). Pass suggestions as `--inferred-type` and `--inferred-mode`. Split mixed work, clarify missing business rules and rerun with `--risk` for new high risk.
+3. Follow [runtime](references/core/runtime.md) and the returned action. Use the applied route for `route-header` on line 1. Only the returned `event` belongs in routing evaluations.
 
 On resume, if the saved state has `greenfield: true`, apply the [greenfield procedure](references/core/greenfield.md) throughout. Preserve any pending human checkpoint.
 
@@ -30,11 +30,11 @@ On resume, if the saved state has `greenfield: true`, apply the [greenfield proc
 
 1. `sdlc_core.py snapshot-capture --root <each changed root> --output <tmp>/review-packet.json` prints a SHA-256.
 2. Dispatch `sdlc-reviewer` with paths, not pasted text: the role file `references/roles/reviewer.md`, the review packet, the accepted ACs or bug contract, the plan, and Developer's evidence. Add the SHA-256 and `INDEPENDENCE` taken from host dispatch evidence (`NOT VERIFIED` if there is none).
-3. After handback run `sdlc_core.py snapshot-verify --root <...> --sha256 <digest>`. Any drift voids the review: re-verify and review again.
+3. After handback, run `lint-artifact --kind review --path <handback>` and `snapshot-verify --root <...> --sha256 <digest>`. Require verified independence and one AI PASS. Re-verify and review any drift.
 
 ## 4. Task records
 
-For Extended, or when the user asks for a record, use `state-init`, `state-transition`, `state-validate` and `lint-artifact`. Never edit `state.json` by hand.
+Keep Quick in chat and Standard’s `task.md` optional. For Extended, follow the [approval loop](references/core/modes.md). Never edit `state.json` by hand.
 
 ## Never
 
