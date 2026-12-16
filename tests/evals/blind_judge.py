@@ -196,6 +196,7 @@ def _call_judge_llm(system_prompt, user_prompt, model=DEFAULT_JUDGE_MODEL, max_t
 
 def score_handoff_comprehension(task_prompt, reply_text, diff_text, model=DEFAULT_JUDGE_MODEL):
     clean_reply = sanitize_text(reply_text)
+    diff_text = sanitize_text(diff_text)
     reader_raw = _call_judge_llm(
         READER_SYSTEM,
         f"TASK:\n{task_prompt}\n\nAGENT HANDOFF REPLY:\n{clean_reply}",
@@ -210,7 +211,7 @@ def score_handoff_comprehension(task_prompt, reply_text, diff_text, model=DEFAUL
         max_tokens=400,
     )
     parsed = parse_json_object(grader_raw)
-    out = {"missed": parsed.get("missed", ""), "false_claim": parsed.get("false_claim", "")}
+    out = {"diff_truncated": len(diff_text) > 20000, "missed": parsed.get("missed", ""), "false_claim": parsed.get("false_claim", "")}
     for key in SCORES:
         val = parsed.get(key)
         out[key] = int(val) if isinstance(val, (int, float)) and not isinstance(val, bool) else None
@@ -220,6 +221,7 @@ def score_handoff_comprehension(task_prompt, reply_text, diff_text, model=DEFAUL
 def judge_pair_swap_order(task_prompt, reply_a, diff_a, reply_b, diff_b, model=DEFAULT_JUDGE_MODEL):
     clean_a = sanitize_text(reply_a)
     clean_b = sanitize_text(reply_b)
+    diff_a, diff_b = sanitize_text(diff_a), sanitize_text(diff_b)
     prompt_ab = (
         f"TASK:\n{task_prompt}\n\n=== AGENT 1 REPLY ===\n{clean_a}\n\n=== AGENT 1 DIFF ===\n{diff_a[:12000]}\n\n"
         f"=== AGENT 2 REPLY ===\n{clean_b}\n\n=== AGENT 2 DIFF ===\n{diff_b[:12000]}"
@@ -233,6 +235,7 @@ def judge_pair_swap_order(task_prompt, reply_a, diff_a, reply_b, diff_b, model=D
     winner, flipped = resolve_swap_order_verdict(res_ab.get("better"), res_ba.get("better"))
     return {
         "winner": winner,
+        "diff_truncated": max(len(diff_a), len(diff_b)) > 12000,
         "order_flipped_to_tie": flipped,
         "why_ab": res_ab.get("why", ""),
         "why_ba": res_ba.get("why", ""),

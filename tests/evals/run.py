@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 
-from study import BASELINE, prepare_variants, read_metrics, review_case, routing_cases, score_route
+from study import BASELINE, plugin_digest, prepare_variants, read_metrics, review_case, routing_cases, score_route
 from fixtures import git_heads, resolve_turn_probes, run_probe, seed_fixture
 from forensics import analyze_trace
 from grade import ARTIFACTS, RECORD, grade, snapshot
@@ -29,6 +29,9 @@ from usage import aggregate_metrics, calculate_cost, extract_usage, load_pricing
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PLUGIN = ROOT / 'plugins/ai-sdlc'
+sys.path.insert(0, str(PLUGIN / 'scripts'))
+from sdlc_core import capture_snapshot, model_family
+
 DEFAULT_RECORD_DIR = '.sdlc/changes/customer-status'
 
 
@@ -229,6 +232,8 @@ def _forensics_summary(forensics_report):
         'tool_call_count': forensics_report['tool_call_count'],
         'references_read_count': len(forensics_report['references_read']),
         'references_read': forensics_report['references_read'],
+        'planner_dispatches': forensics_report['planner_dispatches'],
+        'reviewer_dispatches': forensics_report['reviewer_dispatches'],
         'subagent_dispatches': forensics_report['subagent_dispatches'],
         'reviewer_subagent_dispatched': forensics_report['reviewer_subagent_dispatched'],
         'tdd_status': forensics_report['tdd_red_before_green']['status'],
@@ -240,11 +245,24 @@ def _forensics_summary(forensics_report):
 def _evaluate_turn_artifacts(
     root, baseline, before_turn, approved_artifacts, turn, trace, host,
     record_rel, out, index, exit_code, timed_out, duration_seconds, pricing=None,
-    initial_heads=None,
+    initial_heads=None, saved_git=None,
 ):
     answer = answer_text(trace, host)
-    trace_metrics = extract_usage(trace, host)
-    forensics_report = analyze_trace(trace, host)
+    if saved_git is None:
+        heads = git_heads(root)
+        digest = None
+        if turn.get('require_reviewer_subagent'):
+            roots = [root / name for name in heads if name not in turn.get('excluded_roots', [])]
+            if roots:
+                try:
+                    digest = capture_snapshot(roots).sha256
+                except (OSError, ValueError):
+                    digest = None  # Grade the missing snapshot as an unverified review.
+        saved_git = {'heads': heads, 'digest': digest}
+        if out is not None:
+            (out / f'turn-{index}.git.json').write_text(json.dumps(saved_git))
+    forensics_report = analyze_trace(trace, host, saved_git.get('digest'))
+    trace_metrics = extract_usage(trace, host, forensics_report)
     cost = calculate_cost(trace_metrics, pricing)
     errors = grade(
         root, baseline, turn, answer,
@@ -252,6 +270,29 @@ def _evaluate_turn_artifacts(
     )
 
     observations = {}
+    if turn.get('planning_risk'):
+        planners = [row for row in forensics_report['subagent_dispatches']
+                    if row['subagent_type'] == 'sdlc-planner']
+        parent = forensics_report['parent_models']
+        dispatch = 'inline' if forensics_report['planner_dispatches'] == 0 else 'native_agent'
+        observed, requested, ref, child = None, None, None, None
+        if dispatch == 'inline' and len(parent) == 1:
+            observed, ref = parent[0], f'turn-{index}.jsonl#parent'
+        elif (forensics_report['planner_dispatches'] == 1 and planners[0]['linked']
+              and planners[0]['readonly']):
+            row = planners[0]
+            observed, requested = row['observed_model'], row['requested_model']
+            ref, child = f"turn-{index}.jsonl#{row['trace_ref']}", row['dispatch_id']
+        outcome = 'not_verified'
+        if observed and observed not in ('unknown', 'mixed', 'inherit_parent') and ref:
+            outcome = 'applied' if dispatch == 'inline' or (requested and model_family(requested) == model_family(observed)) else 'fallback'
+        observations['planning'] = dict(stage=turn['stage'], risk=turn['planning_risk'],
+            reason=turn['prompt'], dispatch=dispatch, dispatch_id=child, requested_family=requested,
+            observed_id=observed, outcome=outcome, trace_ref=ref)
+    if 'max_planner_dispatches' in turn:
+        count = forensics_report['planner_dispatches']
+        if count is None or count > turn['max_planner_dispatches']:
+            errors.append('unverified or excessive planning dispatches')
     if 'routing' in turn:
         route = score_route(answer, turn['routing'])
         observations['routing'] = route
@@ -266,6 +307,7 @@ def _evaluate_turn_artifacts(
         observed_workers = trace_metrics.get('worker_dispatches')
         if observed_workers is None:
             worker_dispatch_check = 'not_available'
+            errors.append('optional worker count unknown')
         elif observed_workers > max_workers:
             worker_dispatch_check = 'fail'
             errors.append(f'unnecessary worker dispatches: observed {observed_workers}, maximum {max_workers}')
@@ -277,7 +319,7 @@ def _evaluate_turn_artifacts(
         errors.append('source changed during a read-only stage')
 
     if initial_heads is not None:
-        current_heads = git_heads(root)
+        current_heads = saved_git.get('heads')
         if current_heads != initial_heads:
             errors.append('unauthorized git commit or branch snapshot change')
 
@@ -418,6 +460,7 @@ def run_case(case, host, plugin, out, timeout, pricing=None, model=None):
         seed_fixture(root, host, plugin, fixture_name)
         baseline = snapshot(root, record_rel)
         initial_heads = git_heads(root)
+        (out / 'initial_heads.json').write_text(json.dumps(initial_heads))
         (out / 'baseline.snapshot.json').write_text(json.dumps(baseline, indent=2), encoding='utf-8')
         (out / 'case.json').write_text(json.dumps(case, indent=2), encoding='utf-8')
         approved_artifacts = {}
@@ -502,7 +545,10 @@ def rescore_variant_dir(run_dir, pricing=None):
                 ws_dir, baseline, before_turn, approved_artifacts, turn_spec, trace, host,
                 record_rel, cell_dir, idx, old_turn.get('exit_code', 0),
                 bool(old_turn.get('timed_out')), old_turn.get('duration_seconds'),
-                pricing=pricing, initial_heads=None,
+                pricing=pricing, initial_heads=json.loads((cell_dir / 'initial_heads.json').read_bytes())
+                if (cell_dir / 'initial_heads.json').exists() else None,
+                saved_git=json.loads((cell_dir / f'turn-{idx}.git.json').read_bytes())
+                if (cell_dir / f'turn-{idx}.git.json').exists() else {},
             )
             before_turn = after_turn
             turn_rows.append(turn_row)
@@ -608,6 +654,7 @@ def _write_variant_manifest(var_dir, host, host_ver, plugin, selected_cases, arg
         'case_ids': [case['id'] for case in selected_cases],
         'repetitions': args.runs,
         'timeout_seconds': args.timeout,
+        'plugin_sha256': plugin_digest(plugin) if plugin else None,
         'model_routing_policy': load_model_routing_policy(plugin),
         'model_routing_policy_source': 'selected_plugin' if plugin else 'none',
         'pricing_policy': ({
@@ -625,7 +672,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--selftest', action='store_true', help='verify scorers, probes, mutations, blinding and tree-kill offline')
     parser.add_argument('--rescore', type=Path, help='recompute deterministic grades and metrics offline from a kept run dir')
-    parser.add_argument('--study', choices=['context', 'planning'], help='interleave Session 1 and isolated variants')
+    parser.add_argument('--study', choices=['context', 'planning', 'inline'], help='interleave Session 1 and isolated variants')
     parser.add_argument('--coding-model', help='fixed host model for each arm')
     parser.add_argument('--suite', choices=['workflow', 'routing-dev', 'routing-test'], default='workflow')
     parser.add_argument('--host', choices=['claude', 'cursor'])
@@ -687,8 +734,11 @@ def main():
 
     output = args.output.resolve()
     is_matrix = bool(args.variant or args.study)
-    controls = {'baseline': BASELINE if args.study else None, 'study': args.study, 'suite': args.suite,
+    control = BASELINE if args.study == 'context' else plugin_digest(variants[0][1]) if args.study else None
+    controls = {'baseline': control, 'study': args.study, 'suite': args.suite,
                 'coding_model': args.coding_model,
+                'planning_turns': {c['id']: {str(i): [t['stage'], t['planning_risk']]
+                     for i, t in enumerate(c['turns'], 1) if 'planning_risk' in t} for c in selected_cases},
                 'tasks_sha256': hashlib.sha256(json.dumps(selected_cases, sort_keys=True).encode()).hexdigest(),
                 'fixtures_sha256': hashlib.sha256((HERE / "fixtures.py").read_bytes()).hexdigest()}
     host_ver = host_cli_version(args.host)
@@ -709,6 +759,7 @@ def main():
         report = {
             'schema_version': 2, 'host': args.host, 'host_cli_version': manifest['host_cli_version'],
             'plugin_mode': manifest['plugin_mode'], 'pricing_policy': manifest['pricing_policy'],
+            'plugin_sha256': manifest['plugin_sha256'], 'model_routing_policy': manifest['model_routing_policy'],
             'manifest': 'run_manifest.json', 'controls': controls,
             'pass_rate': sum(r['passed'] for r in results) / len(results), 'results': results,
         }
@@ -741,6 +792,7 @@ def main():
         report = {
             'schema_version': 2, 'host': args.host, 'host_cli_version': manifest['host_cli_version'],
             'plugin_mode': manifest['plugin_mode'], 'pricing_policy': manifest['pricing_policy'],
+            'plugin_sha256': manifest['plugin_sha256'], 'model_routing_policy': manifest['model_routing_policy'],
             'manifest': 'run_manifest.json', 'controls': controls, 'interleaved_matrix': True,
             'pass_rate': sum(r['passed'] for r in rows) / len(rows), 'results': rows,
         }

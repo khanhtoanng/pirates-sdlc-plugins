@@ -9,7 +9,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "plugins/ai-sdlc/scripts"
-POLICY = ROOT / "plugins/ai-sdlc/config/model-routing.json"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(ROOT / "tests/evals"))
 
@@ -56,30 +55,6 @@ class SdlcCoreTests(unittest.TestCase):
 
         gp_good = "GUARDRAIL_PROOF: status=verified; layer=L3_lint\nClean proof."
         self.assertEqual(sdlc_core.lint_handoff_text(gp_good, "guardrail"), [])
-
-    def test_model_route_resolution_and_receipt_guards(self):
-        arch = sdlc_core.resolve_model_route(POLICY, "architect", "claude", "role")
-        self.assertEqual(arch.requested_model, "claude-opus-5-5")
-        self.assertEqual(arch.agent, "sdlc-opus-stage")
-        self.assertEqual(arch.effort_policy, "host_default")
-
-        dev = sdlc_core.resolve_model_route(POLICY, "developer", "claude", "role")
-        self.assertEqual(dev.dispatch, "inline")
-
-        worker = sdlc_core.resolve_model_route(POLICY, "explorer", "cursor", "worker_profile")
-        self.assertEqual(worker.host_model_id, "discover")
-
-        with self.assertRaises(ValueError):
-            sdlc_core.format_model_route_receipt("architect", "claude-opus-5-5", status="applied")
-
-        receipt = sdlc_core.format_model_route_receipt(
-            "architect",
-            "claude-opus-5-5",
-            actual_model="claude-opus-5-5",
-            status="applied",
-            evidence_ref="task_12",
-        )
-        self.assertTrue(receipt.startswith("MODEL_ROUTE: role=architect;"))
 
     def test_state_machine_transitions_and_invalidation(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -228,7 +203,8 @@ class SdlcCoreTests(unittest.TestCase):
             )
             (root / ".claude/skills/sdlc-work").mkdir(parents=True)
             doc = sdlc_core.run_doctor(fake_plugin, root)
-            self.assertTrue(doc["plugin_ready"])
+            self.assertFalse(doc["plugin_ready"])
+            self.assertEqual(doc["reviewer_dispatch"], "not_verified")
             self.assertIn("legacy_project_skill_conflict:.claude/skills/sdlc-work", doc["issues"])
 
 

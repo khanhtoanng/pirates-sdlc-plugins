@@ -14,7 +14,7 @@
 
 - Label claims `OBSERVED`, `SOURCE_BACKED`, `OWNER_ACCEPTED`, `PROPOSED`, `ASSUMPTION`, `UNKNOWN`, `NOT RUN` or `NOT VERIFIED`.
 - A role's `READY` is a proposal. Check its evidence and the current snapshot before the next handoff.
-- A model or subagent counts as used only when the host trace shows it. Otherwise record `fallback` or `not_verified`.
+- A matching observed model is `applied`. A verified substitution is `fallback`. Missing proof is `not_verified`. Model evidence never establishes reviewer independence.
 
 ## Repair loop
 

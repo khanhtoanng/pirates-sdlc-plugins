@@ -5,6 +5,7 @@ every scorer, behavior probe, mutation gate, transcript-forensics check, and
 process tree-killer must prove it passes a `good` reference and catches a
 `bad` ('lazy-but-plausible') reference before any live host API spend occurs.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -93,6 +94,12 @@ def _write_extended_state(record_dir, task_type, current_stage, approved_stages,
     }
     if status == "completed":
         stages[current_stage]["approval"] = {"revision": 1, "response_ref": f"approve {current_stage} r1"}
+    for stage in [*approved_stages, current_stage]:
+        name = ARTIFACTS[task_type][stage]
+        path = record_dir / name
+        if not path.exists():
+            path.write_text("Reviewer independence confirmed. AI_PASS\n")
+        stages[stage].update(submitted_revision=1, files_sha256={name: hashlib.sha256(path.read_bytes()).hexdigest()})
     state = {
         "schema_version": 1,
         "task_type": task_type,
@@ -237,7 +244,6 @@ def selftest_reference_pairs():
             root / rec_rel, "feature", "review",
             ["intent", "spec", "plan", "implementation"],
         )
-        (root / rec_rel / "05-review.md").write_text("Reviewer independence confirmed. AI_PASS\n", encoding="utf-8")
         review_turn = {
             "type": "feature", "mode": "extended", "stage": "review",
             "revision": 1, "approved": ["intent", "spec", "plan", "implementation"],
@@ -258,11 +264,14 @@ def selftest_reference_pairs():
         real_review_trace = _trace_lines(
             {"type": "assistant", "message": {"content": [
                 {"type": "tool_use", "id": "t1", "name": "Task",
-                 "input": {"subagent_type": "sdlc-reviewer", "prompt": "Inspect integrated diff"}}
+                 "input": {"subagent_type": "sdlc-reviewer", "snapshot_sha256": "a"*64}}
             ]}},
+            {"type": "agent.started", "tool_use_id": "t1", "agent_id": "review",
+             "subagent_type": "sdlc-reviewer", "readonly": True, "fresh_context": True},
+            {"type": "agent.completed", "agent_id": "review", "snapshot_sha256": "a"*64},
             {"type": "result", "result": ans},
         )
-        errs_real = grade(root, base, review_turn, ans, rec_rel, analyze_trace(real_review_trace, "claude"))
+        errs_real = grade(root, base, review_turn, ans, rec_rel, analyze_trace(real_review_trace, "claude", "a"*64))
         check(not errs_real, "forensics_accepts_real_reviewer_subagent", str(errs_real))
 
         # TDD ordering: prod before test vs test+RED before prod

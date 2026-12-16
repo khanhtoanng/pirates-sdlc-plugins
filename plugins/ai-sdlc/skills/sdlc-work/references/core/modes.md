@@ -12,7 +12,9 @@
 
 ## Extended loop
 
-1. `sdlc_core.py state-init --root <task home> --task-id <slug> --task-type <type>`. `state.json` lists each stage and its artifact filename.
+Every Feature and Bug checkpoint is mandatory, even with routine inline planning. Spike may skip both experiment stages together.
+
+1. `sdlc_core.py state-init --root <task home> --task-id <slug> --task-type <type> --edit-scope <absolute root>`. Repeat the scope for each approved repository. Keep one task home and one AC set. `state.json` lists each stage and its artifact filename.
 2. Start the next stage with `--status in_progress`. Draft its artifact and place attachments in `evidence/<stage>/`.
 3. `sdlc_core.py state-transition ... --status awaiting_human_approval`, validates and pins the files. Show the revision and **end the turn**.
 4. Continue only after the owner approves that exact stage and revision (`--status approved --response-ref "<their words>"`). For changes or missing pins, reopen with `--status in_progress --bump-revision`. Obtain fresh downstream approvals.

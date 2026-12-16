@@ -17,5 +17,5 @@ disable-model-invocation: true
 4. **Differential Specimen Proof (Red before Green):**
    - Stage an isolated violating (`bad`) specimen, run the check, and observe non-zero failure with remediation output.
    - Remove temporary specimen files, re-run the check and test suite on the clean repo, and observe exit 0.
-5. Capture snapshot SHA-256 (`sdlc_core.py snapshot-capture`), dispatch read-only `sdlc-reviewer`, and re-verify SHA-256 (`sdlc_core.py snapshot-verify`).
+5. Follow the [coordinator review gate](../sdlc-work/SKILL.md#3-review-gate-every-feature-or-bug-code-change) with the guardrail contract and both proof results. Require an independent pass on the unchanged snapshot.
 6. Line 1 of the final answer must be exact: `GUARDRAIL_PROOF: status=<verified|blocked>; layer=<L1_arch|L2_types|L3_lint|L4_test|L5_scoped_rule>` (verified with `sdlc_core.py lint-handoff --kind guardrail`).

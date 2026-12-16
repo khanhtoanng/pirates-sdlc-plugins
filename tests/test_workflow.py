@@ -221,3 +221,53 @@ class WorkflowTests(unittest.TestCase):
         findings = collect_lessons(self.root)["recurring_candidates"]
         self.assertIn("unit", {row["symbols"][0] for row in findings})
         self.assertTrue(all(row["independent_task_count"] == 2 for row in findings))
+
+    def test_planning_precedes_writes_and_quick_bug_triage(self):
+        plan = core.next_action(task_type="feature", mode="standard", authority="read")
+        self.assertEqual((plan["action"], plan["role"]), ("plan", "architect"))
+        bug = core.next_action(task_type="bug", mode="quick")
+        self.assertEqual((bug["stage"], bug["role"]), ("diagnosis_plan", "developer"))
+        self.assertEqual(core.next_action(task_type="feature", authority="implement", stage="spec",
+                                          edit_scope=["api"])["role"], "spec")
+
+    def test_manual_verification_and_review_drift(self):
+        (self.root / "app.py").write_text("x = 1")
+        _git_init(self.root)
+        self.approve("diagnosis_plan")
+        core.transition_stage(self.task, "implementation", "in_progress")
+        self.implementation.write_text("Command: python -m unittest\nOutcome: PASS")
+        self.assertTrue(core.lint_artifact(self.implementation, "implementation"))
+        self.implementation.write_text(self.implementation.read_text() + "\nEvidence: trace-2")
+        self.approve("implementation")
+        core.transition_stage(self.task, "review", "in_progress")
+        review = self.task / "03-review.md"
+        review.write_text("INDEPENDENCE: VERIFIED\nVerdict: AI PASS\nSnapshot: " +
+                          core.capture_snapshot([self.root]).sha256)
+        core.transition_stage(self.task, "review", "awaiting_human_approval")
+        (self.root / "app.py").write_text("x = 2")
+        with self.assertRaisesRegex(ValueError, "fresh review"):
+            core.transition_stage(self.task, "review", "approved", response_ref="approve")
+
+    def test_second_root_policy_cannot_be_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            other = Path(tmp)
+            for root in (self.root, other):
+                policy = root / ".ai-sdlc/quality.json"
+                policy.parent.mkdir()
+                policy.write_text(json.dumps({"version": 1, "required": {"unit": [sys.executable, "-V"]}}))
+                _git_init(root)
+            self.task = core.init_task_state(self.root, "both", "bug", edit_scope=[str(self.root), str(other)]).parent
+            (self.task / "01-diagnosis-plan.md").write_text(DIAGNOSIS)
+            self.approve("diagnosis_plan")
+            core.transition_stage(self.task, "implementation", "in_progress")
+            folder = self.task / "evidence/implementation/quality"
+            core.quality.run(self.root, folder, core.capture_snapshot([self.root]))
+            artifact = self.task / "02-implementation.md"
+            artifact.write_text(VERIFIED + "\nNOT RUN: secondary checks")
+            with self.assertRaisesRegex(ValueError, "QUALITY_MISSING"):
+                self.approve("implementation")
+            core.quality.run(other, folder / other.name, core.capture_snapshot([other]))
+            artifact.write_text(VERIFIED + f"\nVerification: evidence/implementation/quality/{other.name}/results.json")
+            self.approve("implementation")
+            (other / "new.py").write_text("changed")
+            self.assertIn("QUALITY_STALE", core.validate_state_dir(self.task)[0].message)

@@ -18,6 +18,7 @@ import sys
 from typing import Final, Literal, get_args
 
 import quality
+from sensitive_paths import is_sensitive as is_sensitive_path
 
 TaskType = Literal["feature", "bug", "spike"]
 Mode = Literal["quick", "standard", "extended"]
@@ -74,14 +75,6 @@ OPTIONAL_STAGES: Final[dict[str, frozenset[str]]] = {
     "spike": frozenset({"experiment_plan", "experiment"}),
 }
 
-SENSITIVE_PARTS: Final[frozenset[str]] = frozenset({
-    ".env", ".aws", ".ssh", ".gnupg", "secrets", "secret", "credentials",
-    "credential", "private", "certs",
-})
-SENSITIVE_SUFFIXES: Final[frozenset[str]] = frozenset({
-    ".pem", ".key", ".p12", ".pfx", ".keystore",
-})
-
 TASK_ID_RE: Final[re.Pattern[str]] = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 SDLC_ROUTE_RE: Final[re.Pattern[str]] = re.compile(
     r"^SDLC_ROUTE:\s*task_type=(feature|bug|spike);\s*mode=(quick|standard|extended)\s*$"
@@ -123,6 +116,12 @@ class ModelRouteDecision:
     effort_policy: str
     fallback: str
     verification: str
+    stage: str | None
+    action: str | None
+    risk: str
+    reason: str
+    role: str
+    permission: str
 
 
 @dataclass
@@ -140,12 +139,6 @@ class SnapshotPacket:
     schema_version: int
     roots: list[RootSnapshot]
     sha256: str
-
-
-def is_sensitive_path(rel_path: Path) -> bool:
-    parts = {part.lower() for part in rel_path.parts}
-    return (bool(parts & SENSITIVE_PARTS) or rel_path.suffix.lower() in SENSITIVE_SUFFIXES
-            or any(part.startswith(".env.") for part in parts))
 
 
 def _safe_inside_root(root: Path, rel: Path) -> Path:
@@ -244,91 +237,87 @@ def lint_handoff_text(text: str, kind: Literal["route", "guardrail"] = "route") 
 
 # --- 2. Model Routing Resolver & Receipt Generator ---
 
+STAGE_ROLES = {
+    "intent": "intent", "spec": "spec", "plan": "architect", "diagnosis_plan": "architect",
+    "implementation": "developer", "review": "reviewer",
+    **{stage: "researcher" for stage, _ in STAGE_ARTIFACTS["spike"]},
+}
+
+
+def stage_role(stage: str, mode: str) -> str:
+    if stage == "diagnosis_plan" and mode == "quick":
+        return "developer"
+    return STAGE_ROLES[stage]
+
+
+def model_family(model: str) -> str:
+    match = re.fullmatch(r"(?:claude-)?(opus|sonnet|haiku)(?:[-.]\d+)*", model.lower())
+    return match[1] if match else model
+
+
 def resolve_model_route(
-    policy_path: Path,
-    subject: str,
-    host: str,
-    kind: Literal["role", "worker_profile"] = "role",
-    planning_risk: str | None = None,
+    policy_path: Path, subject: str, host: str, kind: str = "role", planning_risk: str | None = None,
+    *, action: str | None = None, stage: str | None = None, risk: str = "low",
+    reason: str = "", mode: str = "standard",
 ) -> ModelRouteDecision:
-    policy = json.loads(Path(policy_path).read_text(encoding="utf-8"))
-    if policy.get("schema_version") != 3:
-        raise ValueError(
-            LintViolation(
-                "MODEL_POLICY_SCHEMA",
-                f"Expected model-routing schema_version 3, got {policy.get('schema_version')!r}",
-                "Validate config/model-routing.json against schema_version 3",
-            ).format()
-        )
-    adapters = policy.get("host_adapters", {})
-    if host not in adapters:
-        raise ValueError(
-            LintViolation(
-                "UNSUPPORTED_HOST",
-                f"Host '{host}' is not configured in model-routing.json",
-                f"Use one of {', '.join(sorted(adapters))}",
-            ).format()
-        )
-    defaults = policy.get("defaults", {})
-    host_adapter = adapters[host]
-
-    if kind == "role":
-        entry = policy.get("roles", {}).get(subject)
-        if entry is None:
-            return ModelRouteDecision(
-                subject=subject,
-                kind="role",
-                host=host,
-                requested_model=defaults.get("model", "inherit_parent"),
-                host_model_id=defaults.get("model", "inherit_parent"),
-                dispatch=defaults.get("dispatch", "inline"),
-                agent=None,
-                effort_policy=defaults.get("effort_policy", "host_default"),
-                fallback=defaults.get("fallback", "inherit_parent"),
-                verification="inline_parent",
-            )
-        host_id = host_adapter.get("model_id", entry["model"])
-        if planning_risk == "low" and subject in ("intent", "spec", "architect"):
-            trial = policy["planning_experiment"]["low_risk"]
-            if trial["model"] not in policy["models"] or not trial["host_ids"].get(host):
-                raise ValueError("MODEL_POLICY_SCHEMA: unsupported planning candidate")
-            entry = {**entry, **trial}
-            host_id = trial["host_ids"][host]
-        return ModelRouteDecision(
-            subject=subject,
-            kind="role",
-            host=host,
-            requested_model=entry["model"],
-            host_model_id=host_id,
-            dispatch=entry.get("dispatch", "native_agent"),
-            agent=entry.get("agent"),
-            effort_policy=entry.get("effort_policy", "host_default"),
-            fallback=defaults.get("fallback", "inherit_parent"),
-            verification=host_adapter.get("verification", "host_trace_required"),
-        )
-
-    profiles = policy.get("worker_profiles", {})
-    if subject not in profiles:
-        raise ValueError(
-            LintViolation(
-                "UNKNOWN_WORKER_PROFILE",
-                f"Unknown worker profile '{subject}'",
-                f"Select one of {', '.join(sorted(profiles))}",
-            ).format()
-        )
-    p_entry = profiles[subject]
-    h_entry = host_adapter.get("worker_profiles", {}).get(subject, {})
+    policy = json.loads(Path(policy_path).read_bytes())
+    families = policy.get("families", {})
+    if (policy.get("schema_version") != 4 or not isinstance(families, dict)
+            or not all(isinstance(families.get(k), str) and families[k] not in ("", "discover", "inherit_parent")
+                       for k in ("deep", "routine"))):
+        raise ValueError("MODEL_POLICY_SCHEMA: expected version 4")
+    adapter = policy.get("host_adapters", {}).get(host)
+    if not adapter or adapter.get("selection") not in ("inherit", "alias") or not adapter.get("verification"):
+        raise ValueError(f"UNSUPPORTED_HOST: {host}")
+    if planning_risk not in (None, "low", "high") or risk not in ("low", "high"):
+        raise ValueError("MODEL_RISK: use low or high")
+    risk = "high" if "high" in (risk, planning_risk) else "low"
+    if stage and stage not in STAGE_ROLES:
+        raise ValueError(f"UNKNOWN_STAGE: {stage}")
+    if action and action not in ("plan", "research", "scratch_experiment", "implement",
+                                 "dispatch_review", "repair", "premise_reset", "run_checks"):
+        raise ValueError("MODEL_ACTION: resolve workflow gates before selecting execution")
+    dispatch, agent, family, permission = "inline", None, None, "current_grant"
+    if kind == "worker_profile":
+        if (subject not in policy.get("worker_profiles", {}) or subject in ("review", "reviewer")
+                or action == "dispatch_review" or stage == "review"):
+            raise ValueError(f"UNKNOWN_WORKER_PROFILE: {subject} cannot perform this action")
+        role, permission = subject, policy["worker_profiles"][subject]
+        dispatch, family = "native_subagent", "routine"
+    elif kind == "role":
+        stage = stage or (subject if subject in STAGE_ROLES else None)
+        role = stage_role(stage, "extended" if risk == "high" else mode) if stage else subject
+        if action in ("repair", "premise_reset") and stage == "review":
+            role = "developer"
+        if (role not in STAGE_ROLES.values() or subject not in (stage, role)
+                or (action == "dispatch_review" and role != "reviewer")):
+            raise ValueError(f"UNKNOWN_ROLE: invalid subject {subject!r} for {stage or action}")
+        if stage == "diagnosis_plan" and role == "developer":
+            permission = "read_only"
+        if role == "reviewer":
+            dispatch, agent, permission = "native_agent", "sdlc-reviewer", "read_only"
+            family = "deep" if risk == "high" else None
+        elif role in ("intent", "spec", "architect"):
+            permission = "read_only"
+            route = policy["routine_planning"]
+            if risk == "high":
+                route = "isolated_deep"
+            elif planning_risk == "low":  # legacy opt-in
+                route = "isolated_routine"
+            if route != "inline":
+                if route not in ("isolated_deep", "isolated_routine"):
+                    raise ValueError("MODEL_POLICY_SCHEMA: unknown planning dispatch")
+                dispatch, agent, family = "native_agent", "sdlc-planner", route.removeprefix("isolated_")
+    else:
+        raise ValueError(f"UNKNOWN_KIND: {kind}")
+    requested = families[family] if family else "inherit_parent"
     return ModelRouteDecision(
-        subject=subject,
-        kind="worker_profile",
-        host=host,
-        requested_model=p_entry["model"],
-        host_model_id=h_entry.get("model_id", p_entry["model"]),
-        dispatch=p_entry.get("dispatch", "native_subagent"),
-        agent=None,
-        effort_policy=p_entry.get("effort_policy", "host_default"),
-        fallback=p_entry.get("fallback", "inherit_parent"),
-        verification=h_entry.get("verification", "host_trace_required"),
+        subject=subject, kind=kind, host=host, requested_model=requested,
+        host_model_id=requested if adapter["selection"] == "alias" else "inherit_parent",
+        dispatch=dispatch, agent=agent, effort_policy="host_default",
+        fallback="blocked" if agent == "sdlc-reviewer" else "inherit_parent",
+        verification="inline_parent" if dispatch == "inline" else adapter["verification"],
+        stage=stage, action=action, risk=risk, reason=reason, role=role, permission=permission,
     )
 
 
@@ -348,7 +337,8 @@ def format_model_route_receipt(
                 f"Use one of {', '.join(VALID_ROUTE_STATUSES)}",
             ).format()
         )
-    if status == "applied" and (actual_model in ("", "unknown") or evidence_ref in ("", "unavailable")):
+    if status != "not_verified" and (actual_model in ("", "unknown", "mixed", "inherit_parent")
+                                     or evidence_ref in ("", "unavailable", "unknown")):
         raise ValueError(
             LintViolation(
                 "UNVERIFIED_MODEL_CLAIM",
@@ -356,6 +346,10 @@ def format_model_route_receipt(
                 "Use status='not_verified' or status='fallback' when host trace evidence is absent",
             ).format()
         )
+    if status != "not_verified":
+        expected = "applied" if requested_model in (actual_model, model_family(actual_model)) else "fallback"
+        if status != expected:
+            raise ValueError(f"MODEL_MISMATCH: use status={expected} for the observed model")
     line = (
         f"MODEL_ROUTE: role={role}; requested_model={requested_model}; "
         f"actual_model={actual_model}; effort_policy=host_default; "
@@ -427,7 +421,6 @@ def init_task_state(
                 "Choose a unique task-id suffix or resume the existing task directory",
             ).format()
         )
-    task_dir.mkdir(parents=True, exist_ok=False)
     route = STAGE_ARTIFACTS[task_type]
     first_stage, _ = route[0]
     stages = {}
@@ -455,8 +448,23 @@ def init_task_state(
         "edit_scope": edit_scope or [],
         "stages": stages,
     }
+    # Resolve actual repository paths at initialization. Legacy scope labels are grants, not paths.
+    roots = [root.resolve()]
+    for scope in edit_scope or []:
+        selected = root.resolve() / scope
+        if (selected / ".git").exists() or Path(scope).is_absolute():
+            if selected.is_symlink() or not selected.is_dir():
+                raise ValueError("QUALITY_ROOT: use a real edit root")
+            if selected.resolve() not in roots:
+                roots.append(selected.resolve())
+    if len(set(r.name for r in roots)) != len(roots):
+        raise ValueError("QUALITY_ROOT: ambiguous repository names")
+    if len(roots) > 1:
+        payload["repository_roots"] = [r.name for r in roots]
+        payload["additional_roots"] = [str(r) for r in roots[1:]]
     if greenfield:
         payload["greenfield"] = True
+    task_dir.mkdir(parents=True, exist_ok=False)
     state_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return state_path
 
@@ -512,6 +520,12 @@ def _check_pins(task_dir: Path, state: dict, names: list[str]) -> list[LintViola
             if live == pinned:
                 if name == "implementation":
                     _verify_checks(task_dir, state)
+                    if entry.get("verified_snapshot"):
+                        roots = _review_roots(task_dir, state)
+                        if entry["verified_snapshot"] != capture_snapshot(roots).sha256:
+                            raise ValueError("source drift: repeat verification and request a fresh review")
+                if name == "review" and entry.get("snapshot_bound"):
+                    _verify_review(task_dir, state)
                 continue
             if isinstance(pinned, dict):
                 changed = sorted(key for key in live.keys() | pinned.keys() if live.get(key) != pinned.get(key))
@@ -690,13 +704,57 @@ def _template_policy(task_dir: Path, state: dict) -> str | None:
     return None
 
 
+def _review_roots(task_dir: Path, state: dict) -> list[Path]:
+    home = task_dir.resolve().parents[2]
+    roots = [home]
+    for raw in state.get("additional_roots", []):
+        root = Path(raw)
+        if (not root.is_absolute() or root.resolve() != root or not (root / ".git").exists()
+                or not any((home / scope).resolve() == root for scope in state.get("edit_scope", []))):
+            raise ValueError(f"QUALITY_ROOT: missing or out-of-scope repository {root}")
+        roots.append(root)
+    if (len(roots) > 1 or len(state.get("repository_roots", [])) > 1) and [r.name for r in roots] != state["repository_roots"]:
+        raise ValueError("QUALITY_ROOT: restore the approved repository list")
+    return roots
+
+
+MANUAL_CHECK = re.compile(r"^Command: (\S[^\n]*)\nOutcome: (PASS|FAIL)\nEvidence: (\S[^\n]*)$", re.M)
+
+
 def _verify_checks(task_dir: Path, state: dict) -> None:
-    root = task_dir.resolve().parents[2]
-    folder = task_dir / "evidence/implementation/quality"
-    report = folder / quality.REPORT
-    policy = quality.policy(root, approved_sha=_template_policy(task_dir, state))
-    if policy or report.exists():
-        quality.verify(root, folder, capture_snapshot([root]), config=policy)
+    roots = _review_roots(task_dir, state)
+    text = (task_dir / state["stages"]["implementation"]["artifact"]).read_text()
+    for root in roots:
+        folder = task_dir / "evidence/implementation/quality"
+        if root != roots[0]:
+            folder /= root.name
+        report = folder / quality.REPORT
+        approved = _template_policy(task_dir, state) if root == roots[0] else None
+        policy = quality.policy(root, approved_sha=approved)
+        if policy or report.exists():
+            quality.verify(root, folder, capture_snapshot([root]), config=policy)
+            ref = report.relative_to(task_dir).as_posix()
+            if f"Verification: {ref}" not in text.splitlines():
+                raise ValueError(f"IMPL_VERIFICATION: cite Verification: {ref}")
+        elif len(roots) > 1:
+            section = _section(text, root.name)
+            if not MANUAL_CHECK.search(section) and not re.search(r"^NOT RUN: \S", section, re.M):
+                raise ValueError(f"QUALITY_MISSING: add manual evidence under ## {root.name}")
+
+
+def _verify_review(task_dir: Path, state: dict) -> None:
+    path = task_dir / state["stages"]["review"]["artifact"]
+    snapshots = re.findall(r"^Snapshot: ([a-f0-9]{64})$", path.read_text(), re.M)
+    roots = _review_roots(task_dir, state)
+    if len(snapshots) != 1 or snapshots[0] != capture_snapshot(roots).sha256:
+        raise ValueError("REVIEW_GATE: verify and request a fresh review of the current snapshot")
+    implementation = (task_dir / state["stages"]["implementation"]["artifact"]).read_text()
+    for root in roots:
+        evidence = _section(implementation, root.name) if len(roots) > 1 else implementation
+        if not quality.policy(root, approved_sha=_template_policy(task_dir, state) if root == roots[0] else None):
+            outcomes = [m[2] for m in MANUAL_CHECK.finditer(evidence)]
+            if not outcomes or "FAIL" in outcomes:
+                raise ValueError(f"REVIEW_GATE: unresolved verification gap in {root.name}")
 
 
 def _verify_scaffold(task_dir: Path, state: dict) -> None:
@@ -727,8 +785,8 @@ def _submission(task_dir: Path, state: dict, stage: str) -> dict[str, str]:
         raise ValueError(errors[0].format())
     if stage == "implementation":
         _verify_checks(task_dir, state)
-        if QUALITY_REPORT in hashes and f"Verification: {QUALITY_REPORT}" not in path.read_text().splitlines():
-            raise ValueError(f"IMPL_VERIFICATION: cite Verification: {QUALITY_REPORT}")
+    if stage == "review":
+        _verify_review(task_dir, state)
     if stage in ("spec", "plan"):
         rows = _table((task_dir / "02-spec.md").read_text(encoding="utf-8"), "Acceptance criteria")[1:]
         if not rows or any(re.search(r"\b(PROPOSED|UNKNOWN)\b", " ".join(row)) for row in rows):
@@ -776,6 +834,8 @@ def next_action(*, task_dir: Path | None = None, task_type: str | None = None,
 
     def decide(action, reason):
         event["reason"] = reason
+        if "stage" in result:
+            result["role"] = "developer" if action in ("repair", "premise_reset") else stage_role(result["stage"], effective)
         return {**result, "action": action}
 
     if authority == "research" and not state:
@@ -809,7 +869,8 @@ def next_action(*, task_dir: Path | None = None, task_type: str | None = None,
         if status == "blocked" and not (stage == "review" and repair):
             return decide("blocked", "resolve_blocker")
     else:
-        defaults = {"spike": "research", "bug": "diagnosis_plan", "feature": "implementation"}
+        direct = authority == "implement" and any(s.strip() for s in edit_scope or [])
+        defaults = {"spike": "research", "bug": "diagnosis_plan", "feature": "implementation" if direct else "plan"}
         stage = stage or defaults[kind]
         if stage not in route:
             return decide("clarify", "stage_mismatch")
@@ -944,6 +1005,8 @@ def transition_stage(
             entry["approval"] = None
             entry.pop("files_sha256", None)
             entry.pop("submitted_revision", None)
+            entry.pop("verified_snapshot", None)
+            entry.pop("snapshot_bound", None)
             for name in route[idx + 1:]:
                 downstream = stages[name]
                 if downstream["status"] != "pending":
@@ -951,6 +1014,8 @@ def transition_stage(
                     downstream["approval"] = None
                     downstream.pop("files_sha256", None)
                     downstream.pop("submitted_revision", None)
+                    downstream.pop("verified_snapshot", None)
+                    downstream.pop("snapshot_bound", None)
         elif entry["revision"] == 0:
             entry["revision"] = 1
 
@@ -960,6 +1025,12 @@ def transition_stage(
         if new_status == "awaiting_human_approval":
             entry["files_sha256"] = _submission(task_dir, state, stage)
             entry["submitted_revision"] = entry["revision"]
+            if stage == "implementation":
+                roots = _review_roots(task_dir, state)
+                if all((root / ".git").exists() for root in roots):
+                    entry["verified_snapshot"] = capture_snapshot(roots).sha256
+            if stage == "review":
+                entry["snapshot_bound"] = True
 
         if new_status == "approved":
             if not response_ref or not response_ref.strip():
@@ -1338,14 +1409,14 @@ def lint_artifact(path: Path, kind: str) -> list[LintViolation]:
             )
 
     elif kind == "implementation":
-        ref = QUALITY_REPORT
+        refs = re.findall(r"^Verification: (evidence/implementation/quality/(?:[\w.-]+/)?results.json)$", text, re.M)
         recorded = re.search(r"^NOT RUN:[ \t]*\S.*$", text, re.M)
-        if f"Verification: {ref}" in text.splitlines():
-            if not (path.parent / ref).is_file():
+        for ref in refs:
+            if ".." in Path(ref).parts or not (path.parent / ref).is_file():
                 violations.append(LintViolation("QUALITY_MISSING", "Missing runner report", "Run quality-run"))
-        elif not recorded:
+        if not (refs or recorded or MANUAL_CHECK.search(text)):
             violations.append(LintViolation("IMPL_VERIFICATION", "No verification evidence",
-                                            f"Use 'Verification: {ref}' or 'NOT RUN: <reason>'"))
+                                            "Supply a quality report, Command/Outcome/Evidence lines or NOT RUN: <reason>"))
 
     elif kind == "review":
         independence, verdicts = _review_fields(text)
@@ -1427,15 +1498,17 @@ def run_doctor(plugin_dir: Path, workspace_root: Path) -> dict[str, object]:
     workspace_root = Path(workspace_root).resolve()
     issues: list[str] = []
 
-    for rel in (".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", "agents/sdlc-reviewer.md"):
+    for rel in (".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", "agents/sdlc-reviewer.md",
+                "agents/sdlc-planner.md", "skills/sdlc-work/SKILL.md", "config/model-routing.json"):
         if not (plugin_dir / rel).is_file():
             issues.append(f"missing_plugin_file:{rel}")
 
-    rev_path = plugin_dir / "agents/sdlc-reviewer.md"
-    if rev_path.is_file():
-        rev_txt = rev_path.read_text(encoding="utf-8")
-        if "tools: Read, Grep, Glob" not in rev_txt or "readonly: true" not in rev_txt:
-            issues.append("reviewer_not_readonly")
+    for name in ("planner", "reviewer"):
+        path = plugin_dir / f"agents/sdlc-{name}.md"
+        if path.is_file():
+            front = path.read_text(encoding="utf-8").split("---", 2)
+            if len(front) != 3 or not {"tools: Read, Grep, Glob", "readonly: true"} <= set(front[1].splitlines()):
+                issues.append(f"{name}_not_readonly")
 
     for legacy in (".claude/skills/sdlc-work", ".cursor/skills/sdlc-work"):
         if (workspace_root / legacy).exists():
@@ -1445,7 +1518,9 @@ def run_doctor(plugin_dir: Path, workspace_root: Path) -> dict[str, object]:
     return {
         "plugin_dir": str(plugin_dir),
         "workspace_root": str(workspace_root),
-        "plugin_ready": not any(i.startswith(("missing_plugin_file", "reviewer_not_readonly")) for i in issues),
+        "live_discovery": "not_verified",
+        "reviewer_dispatch": "not_verified",
+        "plugin_ready": not any(i.startswith(("missing_plugin_file", "reviewer_not_readonly", "planner_not_readonly")) for i in issues),
         "context_manifest": context_state["status"],
         "issues": issues,
     }
@@ -1470,6 +1545,11 @@ def main(argv: list[str] | None = None) -> int:
     p_mr.add_argument("--subject", required=True)
     p_mr.add_argument("--host", required=True)
     p_mr.add_argument("--planning-risk", choices=["low", "high"], help="opt-in planning experiment")
+    p_mr.add_argument("--action")
+    p_mr.add_argument("--stage")
+    p_mr.add_argument("--mode", choices=VALID_MODES, default="standard")
+    p_mr.add_argument("--risk", choices=["low", "high"], default="low")
+    p_mr.add_argument("--reason", default="")
     p_mr.add_argument("--kind", choices=("role", "worker_profile"), default="role")
 
     action = sub.add_parser("next-action", help="resolve a route or resume without writing files")
@@ -1557,7 +1637,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "lint-handoff":
             errs = lint_handoff_text(args.path.read_text(encoding="utf-8"), args.kind)
         elif args.cmd == "model-route":
-            print(json.dumps(asdict(resolve_model_route(args.policy, args.subject, args.host, args.kind, args.planning_risk)), indent=2))
+            route = resolve_model_route(args.policy, args.subject, args.host, args.kind, args.planning_risk,
+                                        stage=args.stage, action=args.action, risk=args.risk,
+                                        reason=args.reason, mode=args.mode)
+            print(json.dumps(asdict(route), indent=2))
             return 0
         elif args.cmd == "state-init":
             out = init_task_state(args.root, args.task_id, args.task_type, args.mode, args.requested_mode,

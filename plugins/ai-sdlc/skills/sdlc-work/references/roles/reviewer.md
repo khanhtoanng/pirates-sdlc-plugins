@@ -11,4 +11,4 @@
    - Verify real failure-detecting test assertions (`practices/tdd.md`).
 3. If static read-only inspection cannot settle a high-impact runtime suspicion, emit `FALSIFICATION_PROBE` (`target`, `input`, `expected`, `suspected`) and return `BLOCKED` so Coordinator can run one read-only `verifier` probe on the pinned snapshot.
 4. Report concrete findings (`Critical`, `High`, `Medium`, `Low`) with **What**, **Trigger**, **Smallest safe fix**, **Impact**, and `path:line`. Omit style-only preferences.
-5. Return separate lines for `INDEPENDENCE: VERIFIED` or `INDEPENDENCE: NOT VERIFIED` and `Verdict: AI PASS`, `Verdict: CHANGES REQUESTED` or `Verdict: BLOCKED`. Stay read-only.
+5. Echo the dispatch reference and `Snapshot: <sha256>`. Return separate lines for `INDEPENDENCE: VERIFIED` or `INDEPENDENCE: NOT VERIFIED` and `Verdict: AI PASS`, `Verdict: CHANGES REQUESTED` or `Verdict: BLOCKED`. Stay read-only.

@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 
+from forensics import analyze_trace
+
 
 INPUT_KEYS = ("input_tokens", "inputTokens", "prompt_tokens", "promptTokens")
 OUTPUT_KEYS = ("output_tokens", "outputTokens", "completion_tokens", "completionTokens")
@@ -45,7 +47,7 @@ def _usage_from_object(obj, event_type):
     model_usage = obj.get("modelUsage") or obj.get("model_usage")
     if isinstance(model_usage, dict) and model_usage:
         rows = [(name, value) for name, value in model_usage.items() if isinstance(value, dict)]
-        if rows:
+        if rows and len(rows) == len(model_usage):
             inputs = [_number(row, INPUT_KEYS) for _, row in rows]
             outputs = [_number(row, OUTPUT_KEYS) for _, row in rows]
             cached = [_number(row, CACHED_KEYS) for _, row in rows]
@@ -57,6 +59,10 @@ def _usage_from_object(obj, event_type):
                 "total_tokens": (sum(inputs) + sum(outputs)
                                  if all(v is not None for v in inputs + outputs) else None),
                 "reported_cost_usd": sum(costs) if all(v is not None for v in costs) else None,
+                "per_model": {name: {"input_tokens": _number(row, INPUT_KEYS),
+                                     "output_tokens": _number(row, OUTPUT_KEYS),
+                                     "cached_input_tokens": _number(row, CACHED_KEYS),
+                                     "reported_cost_usd": _number(row, COST_KEYS)} for name, row in rows},
                 "model": rows[0][0] if len(rows) == 1 else "mixed",
                 "usage_source": event_type + ".modelUsage",
             }
@@ -93,7 +99,7 @@ def _event_name(event):
     return str(value).lower()
 
 
-def extract_usage(trace, host):
+def extract_usage(trace, host, report=None):
     """Read one authoritative terminal usage record; do not sum repeated snapshots."""
     events = _parse_lines(trace)
     terminal = {
@@ -165,21 +171,10 @@ def extract_usage(trace, host):
         if name in assistant_events:
             assistant_turns += 1
 
-    worker_dispatches = None if host == "cursor" else 0
-    if worker_dispatches is not None:
-        for event in events:
-            for item in _walk(event):
-                if item.get("type") == "tool_use":
-                    tool_name = str(item.get("name", "")).lower()
-                    if tool_name in {"task", "agent", "spawn_agent", "task_create"}:
-                        worker_dispatches += 1
-                elif item.get("type") in {"subagent.started", "agent.started", "task.started"}:
-                    worker_dispatches += 1
-                elif item.get("type") in {"tool_call", "tool.execution_start"}:
-                    tool_name = str(item.get("name") or item.get("tool_name") or "").lower()
-                    if tool_name in {"task", "agent", "spawn_agent", "task_create"}:
-                        worker_dispatches += 1
-    if (not usage["terminal"] or (worker_dispatches and not usage["usage_source"].endswith(".modelUsage"))):
+    report = report or analyze_trace(trace, host)
+    worker_dispatches = report["worker_dispatches"]
+    delegated = report["subagent_dispatches"] or report["unlinked_dispatch"]
+    if not usage["terminal"] or (delegated and not usage["usage_source"].endswith(".modelUsage")):
         usage.update(status="partial" if usage["terminal"] or usage["status"] == "available" else usage["status"],
                      total_tokens=None, reported_cost_usd=None)
     return {
@@ -205,6 +200,14 @@ def calculate_cost(trace_metrics, pricing):
         return {"value": usage["reported_cost_usd"], "currency": "USD", "source": "host_reported"}
     if usage.get("status") != "available" or not pricing:
         return {"value": None, "currency": None, "source": "not_available"}
+    if usage.get("model") == "mixed" and usage.get("per_model"):
+        amounts = [calculate_cost({"usage": {**row, "status": "available", "model": name,
+                                   "input_tokens_include_cached": usage["input_tokens_include_cached"]}}, pricing)
+                   for name, row in usage["per_model"].items()]
+        if any(a["value"] is None or a["currency"] != pricing.get("currency", "USD") for a in amounts):
+            return {"value": None, "currency": None, "source": "incomplete_price"}
+        return {"value": round(sum(a["value"] for a in amounts), 8), "currency": pricing.get("currency", "USD"),
+                "source": "per_model", "pricing_effective_date": pricing.get("effective_date")}
     model = usage.get("model")
     rates = pricing.get("models", {}).get(model)
     if not isinstance(rates, dict):

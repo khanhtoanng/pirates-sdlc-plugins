@@ -1,5 +1,11 @@
 # Migration guide
 
+## Planning and setup
+
+Replace the installed plugin and policy together. The former Opus and Light stage agents are retired. Resolve roles and stages with `model-route` and use the returned `sdlc-planner` when isolated. Schema 4 stores families and host selection. Legacy `--planning-risk low|high` remains an experimental override. Use `--risk low|high` for normal work. Unknown subjects now fail.
+
+The deprecated setup `configure` operation has been removed. Existing workspace YAML stays untouched. Resume at the recorded revision. No task or approval rewrite is required. Recheck the live snapshot before relying on an older review.
+
 ## From 0.10.x to 0.11.0 (Claude Code and Cursor only)
 
 Codex and GitHub Copilot are no longer supported. If you installed the plugin there:

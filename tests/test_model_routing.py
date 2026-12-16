@@ -1,92 +1,68 @@
-"""Offline validation for the central role-based model-routing policy and executable resolver."""
+"""Offline routing contracts across roles, stages and worker profiles."""
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
-CONFIG = ROOT / "plugins/ai-sdlc/config/model-routing.json"
-CLAUDE_AGENT = ROOT / "plugins/ai-sdlc/agents/sdlc-opus-stage.md"
-sys.path.insert(0, str(ROOT / "plugins/ai-sdlc/scripts"))
+KIT = Path(__file__).resolve().parents[1] / "plugins/ai-sdlc"
+CONFIG = KIT / "config/model-routing.json"
+sys.path.insert(0, str(KIT / "scripts"))
 
-import sdlc_core  # noqa: E402
+from sdlc_core import STAGE_ARTIFACTS, format_model_route_receipt, resolve_model_route
 
 
 class ModelRoutingTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    def test_all_stages_have_roles(self):
+        for route in STAGE_ARTIFACTS.values():
+            for stage, _ in route:
+                result = resolve_model_route(CONFIG, stage, "claude")
+                self.assertTrue((KIT / "skills/sdlc-work/references/roles" / (result.role + ".md")).is_file())
+                if result.agent:
+                    self.assertTrue((KIT / "agents" / (result.agent + ".md")).is_file())
+        for stage in ("plan", "diagnosis_plan"):
+            self.assertEqual(resolve_model_route(CONFIG, stage, "claude").role, "architect")
+        self.assertEqual(resolve_model_route(CONFIG, "diagnosis_plan", "claude", mode="quick").role, "developer")
 
-    def test_policy_schema_and_stage_assignments(self):
-        self.assertEqual(self.config["schema_version"], 3)
-        self.assertEqual(self.config["defaults"]["model"], "inherit_parent")
-        self.assertEqual(self.config["defaults"]["effort_policy"], "host_default")
-        for role in ("intent", "spec", "architect"):
-            with self.subTest(role=role):
-                policy = self.config["roles"][role]
-                self.assertEqual(policy["model"], "claude-opus-5-5")
-                self.assertEqual(policy["effort_policy"], "host_default")
-                self.assertEqual(policy["dispatch"], "native_agent")
-                self.assertEqual(policy["agent"], "sdlc-opus-stage")
-                self.assertIn(policy["model"], self.config["models"])
+    def test_unknown_or_unsafe_route_is_rejected(self):
+        for subject, options in [("reveiwer", {}), ("developer", {"action": "dispatch_review"}),
+                                 ("reviewer", {"kind": "worker_profile"}), ("plan", {"action": "await_owner"}),
+                                 ("developer", {"stage": "review"})]:
+            with self.assertRaises(ValueError):
+                resolve_model_route(CONFIG, subject, "claude", **options)
 
-    def test_worker_profiles_are_defined_and_host_mapped(self):
-        profiles = self.config.get("worker_profiles", {})
-        expected = {"explorer", "researcher", "implementer", "verifier"}
-        self.assertEqual(set(profiles), expected)
-        for name, profile in profiles.items():
-            with self.subTest(profile=name):
-                self.assertEqual(profile["model"], "claude-sonnet-5-5")
-                self.assertEqual(profile["dispatch"], "native_subagent")
-                self.assertEqual(profile["fallback"], "inherit_parent")
-                self.assertEqual(profile["effort_policy"], "host_default")
-        for host, adapter in self.config["host_adapters"].items():
-            with self.subTest(host=host):
-                self.assertEqual(set(adapter["worker_profiles"]), expected)
-                for name, mapping in adapter["worker_profiles"].items():
-                    self.assertIn(mapping["verification"], {
-                        "host_trace_required", "live_smoke_required", "fallback_only"
-                    })
-                if host == "cursor":
-                    self.assertEqual(adapter["worker_profiles"]["explorer"]["selection"], "native_subagent_model")
+    def test_review_is_always_separate(self):
+        for host in ("claude", "cursor"):
+            for role in ("review", "reviewer"):
+                result = resolve_model_route(CONFIG, role, host, planning_risk="low")
+                self.assertEqual((result.agent, result.permission, result.fallback),
+                                 ("sdlc-reviewer", "read_only", "blocked"))
 
-    def test_unconfigured_roles_use_parent_model_fallback(self):
-        defaults = self.config["defaults"]
-        self.assertEqual(defaults["fallback"], "inherit_parent")
-        self.assertEqual(defaults["dispatch"], "inline")
-        decision = sdlc_core.resolve_model_route(CONFIG, "developer", "claude", "role")
-        self.assertEqual(decision.dispatch, "inline")
-        self.assertEqual(decision.fallback, "inherit_parent")
+    def test_worker_permissions_and_inline_roles(self):
+        for role in ("developer", "researcher"):
+            self.assertEqual(resolve_model_route(CONFIG, role, "claude").dispatch, "inline")
+        for worker in ("explorer", "researcher", "implementer", "verifier"):
+            result = resolve_model_route(CONFIG, worker, "claude", "worker_profile")
+            self.assertEqual(result.permission, "approved_slice" if worker == "implementer" else "read_only")
+            self.assertEqual(result.dispatch, "native_subagent")
 
-    def test_adapters_do_not_force_effort_and_declare_verification(self):
-        for host, adapter in self.config["host_adapters"].items():
-            with self.subTest(host=host):
-                self.assertEqual(adapter["effort"], "omit")
-                self.assertTrue(adapter.get("verification"))
-        self.assertEqual(self.config["host_adapters"]["cursor"]["verification"],
-                         "live_smoke_required")
-        self.assertEqual(self.config["host_adapters"]["claude"]["verification"],
-                         "host_trace_required")
-        self.assertEqual(set(self.config["host_adapters"]), {"claude", "cursor"})
+    def test_policy_controls_model_and_dispatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            policy = Path(tmp) / "test.json"
+            data = json.loads(CONFIG.read_bytes())
+            data["families"]["deep"] = "trial"
+            data["routine_planning"] = "inline"
+            policy.write_text(json.dumps(data))
+            self.assertEqual(resolve_model_route(policy, "spec", "claude").dispatch, "inline")
+            deep = resolve_model_route(policy, "spec", "claude", risk="high", reason="shared invariant")
+            self.assertEqual((deep.agent, deep.host_model_id, deep.reason), ("sdlc-planner", "trial", "shared invariant"))
+            cursor = resolve_model_route(policy, "plan", "cursor", risk="high")
+            self.assertEqual(cursor.host_model_id, "inherit_parent")
 
-    def test_claude_agent_frontmatter_when_present(self):
-        if CLAUDE_AGENT.is_file():
-            text = CLAUDE_AGENT.read_text(encoding="utf-8")
-            front = text.split("---", 2)[1] if text.startswith("---") else ""
-            self.assertIn("model: claude-opus-5-5", front)
-            self.assertNotIn("effort:", front)
-
-    def test_executable_receipt_blocks_unverified_applied_claims(self):
-        with self.assertRaises(ValueError):
-            sdlc_core.format_model_route_receipt("architect", "claude-opus-5-5", status="applied")
-        receipt = sdlc_core.format_model_route_receipt("architect", "claude-opus-5-5", status="not_verified")
-        self.assertIn("status=not_verified; evidence_ref=unavailable", receipt)
-
-    def test_cursor_routing_resolves_to_live_smoke_discovery(self):
-        decision = sdlc_core.resolve_model_route(CONFIG, "architect", "cursor", "role")
-        self.assertEqual(decision.host_model_id, "discover")
-        self.assertEqual(decision.verification, "live_smoke_required")
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_receipts_require_matching_evidence(self):
+        for actual in ("unknown", "mixed", "sonnet"):
+            with self.assertRaises(ValueError):
+                format_model_route_receipt("architect", "opus", actual, status="applied", evidence_ref="t1")
+        for actual, status in (("claude-opus-5-5", "applied"), ("sonnet", "fallback")):
+            receipt = format_model_route_receipt("architect", "opus", actual, status=status, evidence_ref="t1")
+            self.assertIn(f"status={status}", receipt)

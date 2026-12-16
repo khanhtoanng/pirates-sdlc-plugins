@@ -6,14 +6,10 @@ from pathlib import Path
 import re
 import sys
 
-SENSITIVE_PARTS = {
-    ".env", ".aws", ".ssh", ".gnupg", "secrets", "secret", "credentials",
-    "credential", "private", "certs",
-}
-SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".keystore"}
+from sensitive_paths import is_sensitive
 
 SEVERITY_RE = re.compile(
-    r"(?:\*\*|##+\s*)(Critical|High|Medium|Low)(?:\*\*)?[:\s—–-]*([^\n]+)",
+    r"(?:\*\*|##+[ \t]*)(Critical|High|Medium|Low)\b(?:\*\*)?[: \t—–-]*([^\n]+)",
     re.IGNORECASE,
 )
 CODE_TOKEN_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_./:-]{2,60})`")
@@ -22,12 +18,6 @@ STOP_TOKENS = {
     "ready", "ready_for_review", "needs_decision", "not_verified", "not_run",
     "verified_fix", "unverified", "partial",
 }
-
-
-def is_sensitive(path):
-    parts = {part.lower() for part in path.parts}
-    return (bool(parts & SENSITIVE_PARTS) or path.suffix.lower() in SENSITIVE_SUFFIXES
-            or any(part.startswith(".env.") for part in parts))
 
 
 def _resolve_inside_root(root, rel_path):
@@ -75,8 +65,8 @@ def _scan_task_dir(root, task_dir):
 
     folder = task_dir / "evidence/implementation/quality"
     if folder.resolve() == folder:
-        for failure in sorted(folder.glob("failed-*.json")):
-            if failure.is_symlink() or not failure.is_file():
+        for failure in sorted(folder.rglob("failed-*.json")):
+            if failure.resolve() != failure or not failure.is_file() or is_sensitive(failure.relative_to(root)):
                 continue
             try:
                 item = json.loads(failure.read_bytes())
@@ -109,10 +99,8 @@ def _scan_task_dir(root, task_dir):
         for match in SEVERITY_RE.finditer(text):
             severity = match.group(1).capitalize()
             summary = match.group(2).strip()
-            window_start = match.start()
-            window = text[window_start:window_start + 360]
             symbols = [
-                tok for tok in _extract_tokens(window)
+                tok for tok in _extract_tokens(summary)
                 if not tok.endswith((".py", ".ts", ".tsx", ".js", ".md", ".json"))
             ]
             signature = (

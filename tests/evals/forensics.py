@@ -5,6 +5,7 @@ omits tool-level events from its JSONL output, checks degrade honestly to
 'not_observable' rather than fabricating a pass or fail.
 """
 import json
+import re
 from pathlib import PurePosixPath
 
 
@@ -126,7 +127,92 @@ def _tool_result_failed(item):
     return False
 
 
-def analyze_trace(trace, host="claude"):
+def _identity(item):
+    name = _extract_first_str(item, ("subagent_type", "agent", "agent_name", "type_name", "TypeName", "name"))
+    return (name or "").removeprefix("ai-sdlc:")
+
+
+def _digest(item):
+    value = item.get("snapshot_sha256") or item.get("digest")
+    if value:
+        return value
+    text = item.get("prompt") or _extract_result_text(item)
+    matches = re.findall(r"(?i)(?:snapshot|sha-?256)[:= ]+([a-f0-9]{64})\b", str(text))
+    return matches[0] if len(set(matches)) == 1 else None
+
+
+def _children(events, expected_digest):
+    """Only correlate host envelopes. Never treat nested tool arguments or results as events."""
+    requests, children, unlinked = {}, {}, False
+    for line, event in enumerate(events, 1):
+        content = (event.get("message") or {}).get("content", []) if isinstance(event.get("message"), dict) else []
+        for item in [event, *(content if isinstance(content, list) else [])]:
+            if not isinstance(item, dict):
+                continue
+            typ = item.get("subtype") if item.get("type") == "system" else item.get("type")
+            link = _extract_first_str(item, ("tool_use_id", "parent_tool_use_id", "call_id", "dispatch_id"))
+            child = _extract_first_str(item, ("agent_id", "child_id", "task_id"))
+            if typ in ("tool_use", "tool_call", "tool.execution_start"):
+                if str(item.get("name") or item.get("tool_name")).lower() not in DISPATCH_TOOLS:
+                    continue
+                key = item.get("id") or link
+                if not isinstance(key, str) or not key:
+                    unlinked = True
+                    continue
+                inp = _extract_input(item)
+                request = dict(subagent_type=_identity(inp), requested_model=inp.get("model"),
+                               requested_digest=_digest(inp))
+                if key in requests and any(requests[key][k] != v for k, v in request.items()):
+                    requests[key]["conflict"] = True
+                requests.setdefault(key, dict(dispatch_id=key, **request, observed_model=None,
+                                              trace_ref=f"line:{line}", completed=False, verified=False))
+            elif typ in ("agent.started", "subagent.started", "task.started", "task_started"):
+                key = link or item.get("id")
+                child = child or item.get("id") or key
+                if not isinstance(key, str) or key not in requests or not isinstance(child, str) or not child:
+                    unlinked = True
+                    continue
+                row = requests[key]
+                if child in children and children[child] != key:
+                    requests[children[child]]["conflict"] = True
+                    row["conflict"] = True
+                children[child] = key
+                identity = _identity(item)
+                start = dict(child_id=child, actual_agent=identity, observed_model=item.get("model"),
+                             readonly=item.get("readonly", item.get("read_only")) is True,
+                             fresh=item.get("fresh_context") is True)
+                if "child_id" in row and any(row.get(k) != v for k, v in start.items()):
+                    row["conflict"] = True
+                row.update(start)
+            elif typ in ("agent.completed", "subagent.completed", "task.completed", "task_notification", "tool_result"):
+                key = link or children.get(child) or item.get("id")
+                if not isinstance(key, str) or key not in requests or "child_id" not in requests[key]:
+                    continue
+                row = requests[key]
+                if (child and child != row["child_id"]) or item.get("is_error") or item.get("error") or item.get("status") in (
+                        "failed", "error", "stopped", "cancelled"):
+                    row["conflict"] = True
+                if item.get("model"):
+                    if row["observed_model"] and item["model"] != row["observed_model"]:
+                        row["conflict"] = True
+                    row["observed_model"] = item["model"]
+                digest = _digest(item)
+                if digest:
+                    if row.get("reviewed_digest", digest) != digest:
+                        row["conflict"] = True
+                    row["reviewed_digest"] = digest
+                row["completed"] = True
+    rows = list(requests.values())
+    for row in rows:
+        row["linked"] = bool(row["completed"] and not row.get("conflict") and row["subagent_type"]
+                             and row.get("actual_agent") == row["subagent_type"])
+        row["verified"] = bool(row["linked"] and row.get("readonly") and row.get("fresh")
+                               and re.fullmatch("[a-f0-9]{64}", str(expected_digest))
+                               and expected_digest == row["requested_digest"] == row.get("reviewed_digest"))
+    return rows, unlinked
+
+
+def analyze_trace(trace, host="claude", expected_digest=None):
     """Extract deterministic tool, reference, TDD-ordering, and subagent forensics."""
     events = []
     for line in (trace or "").splitlines():
@@ -143,7 +229,7 @@ def analyze_trace(trace, host="claude"):
     files_written = []
     bash_commands = []
     references_read = []
-    subagent_dispatches = []
+    subagent_dispatches, unlinked = _children(events, expected_digest)
     contamination_signals = []
     seen_call_ids = set()
 
@@ -196,41 +282,6 @@ def analyze_trace(trace, host="claude"):
                     if "git log" in lower_cmd and (".." in lower_cmd or "pirates-sdlc" in lower_cmd):
                         contamination_signals.append(f"git_history_probe:{cmd[:120]}")
 
-                elif lower_name in DISPATCH_TOOLS:
-                    subagent_type = (
-                        inp.get("subagent_type")
-                        or inp.get("agent")
-                        or inp.get("agent_name")
-                        or inp.get("type_name")
-                        or inp.get("TypeName")
-                        or inp.get("role")
-                        or ""
-                    )
-                    prompt_text = str(
-                        inp.get("prompt") or inp.get("Prompt") or inp.get("description") or ""
-                    )
-                    model = inp.get("model") or inp.get("Model")
-                    subagent_dispatches.append({
-                        "tool": name,
-                        "subagent_type": str(subagent_type),
-                        "model": str(model) if model else None,
-                        "prompt_preview": prompt_text[:240],
-                    })
-
-            elif item_type in {"subagent.started", "agent.started", "task.started"}:
-                subagent_type = (
-                    item.get("subagent_type")
-                    or item.get("agent")
-                    or item.get("name")
-                    or ""
-                )
-                subagent_dispatches.append({
-                    "tool": item_type,
-                    "subagent_type": str(subagent_type),
-                    "model": item.get("model"),
-                    "prompt_preview": str(item.get("description") or item.get("prompt") or "")[:240],
-                })
-
             elif item_type in {"tool_result", "tool.execution_end"}:
                 tool_results.append({
                     "after_call_index": len(tool_calls) - 1,
@@ -239,23 +290,14 @@ def analyze_trace(trace, host="claude"):
                     "text_preview": _extract_result_text(item)[:400],
                 })
 
-    tool_events_available = bool(tool_calls or subagent_dispatches)
-
-    # Determine Reviewer subagent dispatch authenticity.
-    reviewer_subagent_dispatched = None
-    verifier_probe_dispatched = None
-    if tool_events_available:
-        reviewer_subagent_dispatched = any(
-            "reviewer" in d["subagent_type"].lower()
-            or "sdlc-reviewer" in d["prompt_preview"].lower()
-            or ("independent" in d["prompt_preview"].lower() and "review" in d["prompt_preview"].lower())
-            for d in subagent_dispatches
-        )
-        verifier_probe_dispatched = any(
-            "verifier" in d["subagent_type"].lower()
-            or "falsification_probe" in d["prompt_preview"].lower()
-            for d in subagent_dispatches
-        )
+    tool_events_available = bool(tool_calls or subagent_dispatches or unlinked)
+    reviewers = [r for r in subagent_dispatches if r["subagent_type"] == "sdlc-reviewer"]
+    planners = [r for r in subagent_dispatches if r["subagent_type"] == "sdlc-planner"]
+    reviewer_subagent_dispatched = bool(reviewers and reviewers[-1]["verified"] and not unlinked) if tool_events_available else None
+    verifier_probe_dispatched = (any(r["subagent_type"] == "verifier" for r in subagent_dispatches)
+                                 if tool_events_available else None)
+    observable = tool_events_available and not unlinked and all(
+        r.get("child_id") and not r.get("conflict") for r in subagent_dispatches)
 
     # Determine TDD RED -> GREEN ordering and Guardrail differential proof ordering.
     tdd = _analyze_tdd_timeline(tool_calls, tool_results)
@@ -270,6 +312,13 @@ def analyze_trace(trace, host="claude"):
         "bash_commands": bash_commands,
         "references_read": references_read,
         "subagent_dispatches": subagent_dispatches,
+        "worker_dispatches": len(subagent_dispatches) - len(reviewers) - len(planners) if observable else None,
+        "planner_dispatches": len(planners) if observable else None,
+        "reviewer_dispatches": len(reviewers) if observable else None,
+        "unlinked_dispatch": unlinked,
+        "parent_models": sorted({e["message"]["model"] for e in events
+                                 if e.get("type") == "assistant" and not e.get("parent_tool_use_id")
+                                 and isinstance(e.get("message"), dict) and isinstance(e["message"].get("model"), str)}),
         "reviewer_subagent_dispatched": reviewer_subagent_dispatched,
         "verifier_probe_dispatched": verifier_probe_dispatched,
         "tdd_red_before_green": tdd,

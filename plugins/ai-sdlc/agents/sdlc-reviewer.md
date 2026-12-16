@@ -19,3 +19,4 @@ readonly: true
 
 - Use read-only tools only; never edit files, mutate Git, implement fixes, or delegate review work.
 - Echo the Coordinator-supplied `INDEPENDENCE` value (`NOT VERIFIED` if omitted); never self-certify independence.
+- Return the supplied dispatch reference and `Snapshot: <sha256>` on separate lines. Block if the packet or digest differs. Never delegate.

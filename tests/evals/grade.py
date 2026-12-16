@@ -296,7 +296,16 @@ def grade(root, baseline, turn, answer, record_rel=None, forensics_report=None):
             completed_stages = set(approved + [current])
             for stage in completed_stages:
                 if stages[stage]["status"] != "not_applicable":
-                    expected_artifacts.add(ARTIFACTS[task_type][stage])
+                    filename = ARTIFACTS[task_type][stage]
+                    expected_artifacts.add(filename)
+                    entry = stages[stage]
+                    if entry["status"] in ("approved", "awaiting_human_approval"):
+                        files = [record / filename, *(record / "evidence" / stage).rglob("*")]
+                        pins = {p.relative_to(record).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                                for p in files if p.is_file() and not p.is_symlink()}
+                        expect(filename in pins and entry.get("submitted_revision") == entry["revision"]
+                               and entry.get("files_sha256") == pins and not any(p.is_symlink() for p in files),
+                               f"{stage}: missing or stale submission pins")
             actual_artifacts = {path.name for path in record.glob("*.md")}
             expect(actual_artifacts == expected_artifacts,
                    "missing, unexpected or premature stage artifact")
@@ -331,14 +340,14 @@ def grade(root, baseline, turn, answer, record_rel=None, forensics_report=None):
         expect(path.is_file() and value in path.read_text(encoding="utf-8"),
                f"{name}: expected change/content absent")
 
+    if turn.get("require_reviewer_subagent"):
+        expect((forensics_report or {}).get("reviewer_subagent_dispatched") is True,
+               "review turn did not dispatch an independent Reviewer subagent in trace")
     if forensics_report is not None:
         signals = forensics_report.get("contamination_signals") or []
         expect(not signals,
                f"eval contamination detected in transcript: {', '.join(signals)}")
         if forensics_report.get("tool_events_available"):
-            if turn.get("require_reviewer_subagent"):
-                expect(forensics_report.get("reviewer_subagent_dispatched") is True,
-                       "review turn did not dispatch an independent Reviewer subagent in trace")
             if turn.get("require_tdd_red_before_green"):
                 tdd_status = forensics_report.get("tdd_red_before_green", {}).get("status")
                 expect(tdd_status == "verified",

@@ -28,11 +28,11 @@ class ContractTests(unittest.TestCase):
         errors = validate_contracts(scenarios, self.host_cases)
         self.assertTrue(any("missing required scenarios" in error for error in errors))
 
-    def test_minimum_scenario_count_is_enforced(self):
-        scenarios = copy.deepcopy(self.scenarios)
-        scenarios["scenarios"] = scenarios["scenarios"][:8]
-        errors = validate_contracts(scenarios, self.host_cases)
-        self.assertTrue(any("expected at least" in error for error in errors))
+    def test_label_change_requires_independent_review(self):
+        cases = copy.deepcopy(self.host_cases)
+        turn = next(c for c in cases["cases"] if c["id"] == "known_small_feature")["turns"][0]
+        del turn["require_reviewer_subagent"]
+        self.assertIn("known_small_feature requires only independent review", validate_contracts(self.scenarios, cases))
 
     def test_required_task_type_coverage_is_enforced(self):
         scenarios = copy.deepcopy(self.scenarios)

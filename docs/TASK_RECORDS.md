@@ -35,6 +35,16 @@ python3 "$core" quality-verify --output "$out"
 
 Use a temporary directory outside the worktree for record-free runs. Keep logs free of secrets. In Extended, cite `Verification: evidence/implementation/quality/results.json`. A `NOT RUN: <reason>` line records a gap and never satisfies a required check. Recheck after source or policy changes.
 
+For multiple repositories pass each approved absolute path to `state-init --edit-scope`. Use the task-home report above, then append `/<root-name>` to the quality output folder for each additional repository. Cite each report separately. Use unique root names and include all of them when capturing the review snapshot. Record the returned `Snapshot: <sha256>` in the review. Drift requires renewed verification and fresh review.
+
+Without a policy, record the exact command, outcome and evidence location on consecutive lines. Group by `## <root-name>` for multiple repositories.
+
+```text
+Command: python3 -m unittest discover -s tests
+Outcome: PASS
+Evidence: evidence/implementation/tests.log
+```
+
 For a downstream Python project, pin both references to the same reviewed kit commit. The [reusable workflow](../.github/workflows/project-quality.yml) checks the caller’s project and uploads logs with the tested SHA. It rejects pull requests that change the policy. Manage policy updates separately.
 
 ```yaml

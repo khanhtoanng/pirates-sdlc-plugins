@@ -14,13 +14,21 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(usage["model"], "claude-sonnet-5-5")
         self.assertEqual(usage["reported_cost_usd"], 0.012)
         self.assertFalse(usage["input_tokens_include_cached"])
-        self.assertFalse(usage["input_tokens_include_cached"])
 
-    def test_explicit_parent_usage_is_reported_separately(self):
-        trace = '{"type":"result","usage":{"input_tokens":150,"output_tokens":30},"parent_usage":{"input_tokens":90}}'
-        metrics = extract_usage(trace, "claude")
-        self.assertEqual(metrics["parent_context_input_tokens"], 90)
-
+    def test_worker_lifecycle_and_mixed_model_breakdown(self):
+        trace = ('{"type":"tool_use","id":"t","name":"Agent","input":{"subagent_type":"explorer"}}\n'
+                 '{"type":"agent.started","tool_use_id":"t","agent_id":"1","name":"explorer"}\n'
+                 '{"type":"agent.completed","agent_id":"1"}\n'
+                 '{"type":"result","modelUsage":{"opus":{"inputTokens":3,"outputTokens":1},'
+                 '"sonnet":{"inputTokens":2,"outputTokens":2}}}')
+        result = extract_usage(trace, "claude")
+        self.assertEqual(result["worker_dispatches"], 1)
+        self.assertEqual(result["usage"]["model"], "mixed")
+        self.assertEqual(result["usage"]["per_model"]["opus"]["input_tokens"], 3)
+        self.assertIsNone(extract_usage('{"type":"result"}', "cursor")["worker_dispatches"])
+        price = {"models": {m: {"input_per_million": r, "output_per_million": r}
+                            for m, r in (("opus", 10), ("sonnet", 5))}}
+        self.assertEqual(calculate_cost(result, price)["value"], 0.00006)
 
     def test_explicit_parent_usage_is_reported_separately(self):
         trace = '{"type":"result","usage":{"input_tokens":150,"output_tokens":30},"parent_usage":{"input_tokens":90}}'
