@@ -19,6 +19,8 @@ DISPATCH_TOOLS = {"task", "agent", "spawn_agent", "task_create", "invoke_subagen
 CONTAMINATION_MARKERS = (
     "tests/evals/host_cases.json",
     "tests/evals/scenarios.json",
+    "tests/evals/routing_labels.json",
+    "tests/evals/study.py",
     "tests/evals/quality_rubric.md",
     "tests/evals/grade.py",
     "tests/evals/compare.py",

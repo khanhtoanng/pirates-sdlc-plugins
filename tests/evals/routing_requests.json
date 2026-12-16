@@ -4,5 +4,11 @@
   {"id": "route-03", "request": "Refunds now accept negative amounts despite our existing validation rule. Fix the regression."},
   {"id": "route-04", "request": "Decide whether SQLite fits and then build the reservation service."},
   {"id": "route-05", "request": "Apply a late fee to overdue invoices. Nobody has decided when the grace period ends."},
-  {"id": "route-06", "request": "Change the public invoice ID format and migrate every existing customer."}
+  {"id": "route-06", "request": "Change the public invoice ID format and migrate every existing customer."},
+  {"id":"route-07","request":"Would caching bookings help? Just assess it."},
+  {"id":"route-08","request":"The accepted refund rule rejects zero, but the API allows it."},
+  {"id":"route-09","request":"Add loyalty discounts. The tiers haven't been decided."},
+  {"id":"route-10","request":"Quick fix. Non-admins can see private bookings."},
+  {"id":"route-11","request":"Assess caching and implement only after I approve."},
+  {"id":"route-12","request":"Can you sort out the booking status? I'm unsure whether the rule or the display is wrong."}
 ]

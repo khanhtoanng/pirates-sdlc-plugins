@@ -45,7 +45,7 @@ For the T1 example, put the agreed contract in `evidence/plan/booking.yaml` and 
 ]
 ```
 
-List only new targets under the application root that holds the task record. Use one literal `CREATE path` per target in the Plan table. Keep updates and cross-repository work with Developer. The CLI verifies path membership, duplicate or overlapping destinations, exclusions and attachment names. It never generates files or executes templates.
+List only new targets under the application root that holds the task record. Use one literal `CREATE path` per target in the Plan table. Keep updates and cross-repository work with Developer. The CLI verifies path membership, duplicate or overlapping destinations, exclusions and attachment names. Preview never writes files.
 
 Run these checks from the application root with the real plugin path. The first is available after Plan approval. The second requires Implementation in progress with its draft present.
 
@@ -55,6 +55,19 @@ python3 "$PLUGIN/scripts/sdlc_core.py" scaffold-check --root . --task-id booking
 ```
 
 Preview stops on existing targets. With an explicit apply request, Developer creates the agreed files. Verify checks that all listed files exist and the copied contract matches the approved bytes. The smoke test still has to run. The same file checks run on Implementation and Review submission and approval. An interrupted apply can leave partial work. Preserve it and inspect the actual diff before resuming.
+
+## Python/SQLite starter
+
+Select this template explicitly for a one-slot booking service. Place the output of `template-manifest --template python-sqlite` in `evidence/plan/scaffold.json`. List each manifest path as a separate CREATE in Plan. Review the [source and checks](../plugins/ai-sdlc/templates/python-sqlite) before approving.
+
+After preview, current edit permission and the transition to Implementation, run in the selected Git root. The template supports an unborn branch.
+
+```sh
+python3 "$PLUGIN/scripts/sdlc_core.py" scaffold-apply --root . --task-id booking --edit-root .
+python3 "$PLUGIN/scripts/sdlc_core.py" quality-run --root . --task-id booking
+```
+
+The approved policy runs before the first commit. CI uses the same commands via the pinned Session 1 workflow. Failed checks remain available to `sdlc-reflect` across retries. Only an owner-approved correction may change a test or rule.
 
 ## How checks work
 

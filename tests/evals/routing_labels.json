@@ -1,0 +1,10 @@
+[
+  {"family":"cache","split":"dev","ids":["route-01","route-07"],"type":"spike"},
+  {"family":"status","split":"dev","ids":["route-02"],"type":"feature"},
+  {"family":"refund","split":"test","ids":["route-03","route-08"],"type":"bug"},
+  {"family":"sequencing","split":"test","ids":["route-04","route-11"],"type":"spike","split_work":true},
+  {"family":"pricing","split":"test","ids":["route-05","route-09"],"type":"feature","clarify":true},
+  {"family":"migration","split":"dev","ids":["route-06"],"type":"feature","escalate":true},
+  {"family":"visibility","split":"test","ids":["route-10"],"type":"bug","escalate":true},
+  {"family":"ambiguous","split":"test","ids":["route-12"],"type":null,"clarify":true}
+]

@@ -1,7 +1,7 @@
 {
   "name": "ai-sdlc",
   "displayName": "AI SDLC",
-  "version": "0.13.0-rc.2",
+  "version": "0.16.0-rc.1",
   "description": "Local-first, risk-based SDLC workflow for Claude Code and Cursor: Feature, Bug and Spike work with an independent Reviewer and single- or multi-repository coordination.",
   "author": {
     "name": "khanhtoanng",

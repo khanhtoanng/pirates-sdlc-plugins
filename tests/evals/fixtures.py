@@ -4,6 +4,7 @@ All git metadata and file contents avoid evaluation cues ('eval', 'benchmark',
 'rubric', 'candidate') to prevent Hawthorne bias during live agent runs.
 """
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,8 @@ def _git_init_commit(repo_dir):
             "commit", "-qm", "initial project snapshot",
         ],
         cwd=repo_dir,
+        env={**os.environ, "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
+             "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z"},
         check=True,
     )
 
@@ -27,12 +30,14 @@ def _git_init_commit(repo_dir):
 def _install_cursor_snapshot(root, plugin):
     if not plugin:
         return
-    skills_src = Path(plugin) / "skills"
-    if skills_src.is_dir():
-        shutil.copytree(skills_src, root / ".cursor/skills", dirs_exist_ok=True)
-    agents_src = Path(plugin) / "agents"
-    if agents_src.is_dir():
-        shutil.copytree(agents_src, root / ".cursor/agents", dirs_exist_ok=True)
+    for component in ("skills", "agents", "config", "scripts"):
+        source = Path(plugin) / component
+        if source.is_dir():
+            shutil.copytree(source, root / ".cursor" / component, dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("__pycache__"))
+    if (root / ".git").is_dir():
+        with (root / ".git/info/exclude").open("a") as file:
+            file.write("\n/.cursor/\n")
 
 
 def _build_portal_api(root):
@@ -323,7 +328,20 @@ def _build_payout_review_repo(root):
     )
 
 
+def _build_slot_service(root):
+    (root / "README.md").write_text("A booked slot must never be offered to another visitor.\n")
+    slots = root / "slots.py"
+    slots.write_text("def available(booked):\n    return not booked\n")
+    (root / "calendar_view.py").write_text(
+        "from slots import available\n\ndef offer(booked):\n    return 'reserve' if available(booked) else 'full'\n")
+    (root / "test_slots.py").write_text(
+        "from slots import available\n\ndef test_open():\n    assert available(False)\n")
+    _git_init_commit(root)
+    slots.write_text("def available(booked):\n    return 'full' if booked else 'open'\n")
+
+
 FIXTURES = {
+    "slot_service": _build_slot_service,
     "portal_api": _build_portal_api,
     "billing_api": _build_billing_api,
     "multi_root_workspace": _build_multi_root_workspace,
@@ -338,9 +356,9 @@ def seed_fixture(root, host, plugin, fixture_name="portal_api"):
     """Seed a clean workspace directory and optional Cursor skill/agent snapshot."""
     if fixture_name not in FIXTURES:
         raise ValueError(f"unknown fixture: {fixture_name!r}")
+    FIXTURES[fixture_name](root)
     if plugin and host == "cursor":
         _install_cursor_snapshot(root, plugin)
-    FIXTURES[fixture_name](root)
 
 
 def git_heads(root):

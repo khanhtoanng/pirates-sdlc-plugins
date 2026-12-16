@@ -124,5 +124,15 @@
         }
       }
     }
+  },
+  "planning_experiment": {
+    "low_risk": {
+      "model": "claude-sonnet-5-5",
+      "agent": "sdlc-light-stage",
+      "host_ids": {
+        "claude": "claude-sonnet-5-5",
+        "cursor": "discover"
+      }
+    }
   }
 }

@@ -142,7 +142,7 @@ class WorkflowTests(unittest.TestCase):
                                           task_type="feature")["event"]["applied"], ["feature", "extended"])
 
     def pilot(self):
-        shutil.copytree(HERE / "fixtures/booking", self.root, dirs_exist_ok=True)
+        shutil.copytree(CLI.parents[1] / "templates/python-sqlite", self.root, dirs_exist_ok=True)
         _git_init(self.root)
         self.approve("diagnosis_plan")
         core.transition_stage(self.task, "implementation", "in_progress")
@@ -158,8 +158,8 @@ class WorkflowTests(unittest.TestCase):
         subprocess.check_output(self.run_checks)
         self.implementation.write_text(VERIFIED)
         report = json.loads(self.report.read_bytes())
-        self.assertEqual(len(report["results"]), 5)
-        self.assertEqual(report["policy_version"], 1)
+        self.assertEqual(len(report["results"]), 6)
+        self.assertEqual(report["policy_version"], 2)
         self.assertEqual(report["commit"], subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip())
         saved = self.report.read_bytes()
@@ -196,3 +196,28 @@ class WorkflowTests(unittest.TestCase):
         policy.unlink()
         with self.assertRaisesRegex(ValueError, "QUALITY_POLICY"):
             core.transition_stage(self.task, "implementation", "awaiting_human_approval")
+
+    def test_bounded_repair_keeps_failed_check_for_reflection(self):
+        from collect_lessons import collect_lessons
+
+        self.pilot()
+        source = self.root / "booking.py"
+        good = source.read_text()
+        source.write_text(good.replace('else "conflict"', 'else "confirmed"'))
+        self.implementation.write_text(VERIFIED)
+        self.assertNotEqual(subprocess.run(self.run_checks, capture_output=True).returncode, 0)
+        with self.assertRaisesRegex(ValueError, "QUALITY_FAILED"):
+            core.transition_stage(self.task, "implementation", "awaiting_human_approval")
+        state = core.transition_stage(self.task, "implementation", "in_progress", repair=True)
+        self.assertEqual(state["repair_cycles"], 1)
+        source.write_text(good)
+        subprocess.check_output(self.run_checks)
+        self.approve("implementation")
+        self.assertFalse(collect_lessons(self.root)["recurring_candidates"])
+        other = core.init_task_state(self.root, "another", "bug").parent
+        source.write_text(good.replace('else "conflict"', 'else "confirmed"'))
+        rerun = [*self.run_checks[:-1], other / "evidence/implementation/quality"]
+        self.assertNotEqual(subprocess.run(rerun, capture_output=True).returncode, 0)
+        findings = collect_lessons(self.root)["recurring_candidates"]
+        self.assertIn("unit", {row["symbols"][0] for row in findings})
+        self.assertTrue(all(row["independent_task_count"] == 2 for row in findings))

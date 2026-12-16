@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0-rc.1 (unreleased)
+
+- Add opt-in context discovery, compact handoffs and controlled planning comparisons.
+- Scaffold the approved Python/SQLite starter with build, contract and acceptance checks.
+- Preserve failed checks for owner-reviewed regression proposals.
+
 ## 0.13.0-rc.2 — scaffold and review checks (unreleased)
 
 - Add manual `sdlc-scaffold` and a read-only CLI for checking approved new paths, collisions and copied files in a single root.

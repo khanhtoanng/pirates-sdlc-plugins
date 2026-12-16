@@ -249,6 +249,7 @@ def resolve_model_route(
     subject: str,
     host: str,
     kind: Literal["role", "worker_profile"] = "role",
+    planning_risk: str | None = None,
 ) -> ModelRouteDecision:
     policy = json.loads(Path(policy_path).read_text(encoding="utf-8"))
     if policy.get("schema_version") != 3:
@@ -286,12 +287,19 @@ def resolve_model_route(
                 fallback=defaults.get("fallback", "inherit_parent"),
                 verification="inline_parent",
             )
+        host_id = host_adapter.get("model_id", entry["model"])
+        if planning_risk == "low" and subject in ("intent", "spec", "architect"):
+            trial = policy["planning_experiment"]["low_risk"]
+            if trial["model"] not in policy["models"] or not trial["host_ids"].get(host):
+                raise ValueError("MODEL_POLICY_SCHEMA: unsupported planning candidate")
+            entry = {**entry, **trial}
+            host_id = trial["host_ids"][host]
         return ModelRouteDecision(
             subject=subject,
             kind="role",
             host=host,
             requested_model=entry["model"],
-            host_model_id=host_adapter.get("model_id", entry["model"]),
+            host_model_id=host_id,
             dispatch=entry.get("dispatch", "native_agent"),
             agent=entry.get("agent"),
             effort_policy=entry.get("effort_policy", "host_default"),
@@ -503,7 +511,7 @@ def _check_pins(task_dir: Path, state: dict, names: list[str]) -> list[LintViola
             pinned = entry["files_sha256"]
             if live == pinned:
                 if name == "implementation":
-                    _verify_checks(task_dir)
+                    _verify_checks(task_dir, state)
                 continue
             if isinstance(pinned, dict):
                 changed = sorted(key for key in live.keys() | pinned.keys() if live.get(key) != pinned.get(key))
@@ -553,12 +561,28 @@ def _plan_ids(text: str, section: str) -> set[str]:
 
 QUALITY_REPORT = "evidence/implementation/quality/results.json"
 SCAFFOLD_MANIFEST = "evidence/plan/scaffold.json"
+TEMPLATE = "python-sqlite"
+TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "templates" / TEMPLATE
+TEMPLATE_PATHS = (".gitignore", ".ai-sdlc/quality.json", ".github/workflows/quality.yml", "booking.py", "checks.py")
 
 
-def _scaffold_files(task_dir: Path, pins: dict[str, str]) -> dict[str, str | None]:
+def template_manifest() -> dict:
+    """Print a reviewable, closed set of copies. Never execute template instructions."""
+    return {"template": TEMPLATE, "files": {
+        name: hashlib.sha256((TEMPLATE_DIR / name).read_bytes()).hexdigest() for name in TEMPLATE_PATHS
+    }}
+
+
+def _scaffold_files(task_dir: Path, pins: dict[str, str]) -> dict[str, tuple[str | None, str | None]]:
     """An optional Plan attachment lists new paths and exact copies. Never execute its contents."""
     try:
         entries = json.loads((task_dir / SCAFFOLD_MANIFEST).read_text(encoding="utf-8"))
+        template = isinstance(entries, dict)
+        if template:
+            if entries != template_manifest():
+                raise ValueError("Unknown or changed template. Review and pin the new manifest")
+            digests = entries["files"]
+            entries = [{"path": name} for name in TEMPLATE_PATHS]
         if not isinstance(entries, list) or not entries:
             raise ValueError("Expected a nonempty array")
         plan = (task_dir / "03-plan.md").read_text(encoding="utf-8")
@@ -582,12 +606,12 @@ def _scaffold_files(task_dir: Path, pins: dict[str, str]) -> dict[str, str | Non
             targets.add(folded)
             if not re.search(r"\bCREATE[ \t]+`?" + re.escape(dest) + r"`?(?=[ \t]*[,;|]|$)", tasks, re.M):
                 raise ValueError(f"Missing CREATE {dest} in the Plan task table")
-            source = None
+            source = f"template/{dest}" if template else None
             if "from" in entry:
                 source = "evidence/plan/" + entry["from"]
                 if source == SCAFFOLD_MANIFEST or source not in pins:
                     raise ValueError(f"Missing Plan attachment {source}")
-            files[dest] = source
+            files[dest] = (source, digests[dest] if template else pins.get(source))
         return files
     except (OSError, ValueError) as exc:
         raise ValueError(LintViolation("SCAFFOLD_INVALID", str(exc),
@@ -597,7 +621,7 @@ def _scaffold_files(task_dir: Path, pins: dict[str, str]) -> dict[str, str | Non
 def _inspect_scaffold(root: Path, task_dir: Path, pins: dict[str, str], verify: bool) -> list[dict]:
     files = _scaffold_files(task_dir, pins)
     report = []
-    for dest, source in files.items():
+    for dest, (source, expected) in files.items():
         path = root / dest
         for parent in Path(dest).parents:
             folder = root / parent
@@ -605,18 +629,18 @@ def _inspect_scaffold(root: Path, task_dir: Path, pins: dict[str, str], verify: 
                 raise ValueError(f"ERROR [SCAFFOLD_COLLISION]: {dest}. Fix: Choose a real directory in the approved root.")
         if path.is_symlink() or (path.exists() and (not verify or not path.is_file())):
             raise ValueError(f"ERROR [SCAFFOLD_COLLISION]: {dest}. Fix: Preserve existing work and revise the Plan.")
-        item = {"path": dest, "from": source, "expected_sha256": pins[source] if source else None}
+        item = {"path": dest, "from": source, "expected_sha256": expected}
         if verify:
             if not path.is_file():
                 raise ValueError(f"ERROR [SCAFFOLD_MISSING]: {dest}. Fix: Complete the planned file before handoff.")
             item["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
-            if source and item["sha256"] != pins[source]:
+            if source and item["sha256"] != expected:
                 raise ValueError(f"ERROR [SCAFFOLD_MISMATCH]: {dest}. Fix: Reconcile with the approved {source}.")
         report.append(item)
     return report
 
 
-def check_scaffold(root: Path, task_id: str, verify: bool = False) -> dict:
+def check_scaffold(root: Path, task_id: str, verify: bool = False, *, edit_root: Path | None = None) -> dict:
     _validate_task_id(task_id)
     root = root.resolve()
     task_dir = _safe_inside_root(root, Path(".sdlc/changes") / task_id)
@@ -636,15 +660,41 @@ def check_scaffold(root: Path, task_id: str, verify: bool = False) -> dict:
         raise ValueError("ERROR [SCAFFOLD_GATE]: Wrong task or stage. Fix: Preview an approved greenfield "
                          "scaffold Plan and verify during Implementation.")
     report = _inspect_scaffold(root, task_dir, pins, verify)
-    return {"task_id": task_id, "plan_revision": plan["revision"],
-            "mode": "verify" if verify else "preview", "files": report}
+    mode = "verify" if verify else "preview"
+    if edit_root is not None:
+        saved = state.get("edit_scope", [])
+        if (verify or not implementing or edit_root.resolve() != root
+                or (saved and root.name not in saved and str(root) not in saved)
+                or not all(row["from"] == "template/" + row["path"] for row in report)):
+            raise ValueError("SCAFFOLD_GATE: require Implementation, approved template and current root grant")
+        for row in report:
+            path = root / row["path"]
+            data = (TEMPLATE_DIR / row["path"]).read_bytes()
+            if hashlib.sha256(data).hexdigest() != row["expected_sha256"]:
+                raise ValueError("SCAFFOLD_MISMATCH: template changed during apply")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as stream:
+                stream.write(data)
+        report = _inspect_scaffold(root, task_dir, pins, verify=True)
+        mode = "apply"
+    return {"task_id": task_id, "plan_revision": plan["revision"], "mode": mode, "files": report}
 
 
-def _verify_checks(task_dir: Path) -> None:
+def _template_policy(task_dir: Path, state: dict) -> str | None:
+    if state.get("greenfield"):
+        plan = state["stages"]["plan"]
+        if plan["status"] == "approved" and SCAFFOLD_MANIFEST in plan.get("files_sha256", {}):
+            manifest = json.loads((task_dir / SCAFFOLD_MANIFEST).read_bytes())
+            if manifest == template_manifest():
+                return manifest["files"][quality.POLICY]
+    return None
+
+
+def _verify_checks(task_dir: Path, state: dict) -> None:
     root = task_dir.resolve().parents[2]
     folder = task_dir / "evidence/implementation/quality"
     report = folder / quality.REPORT
-    policy = quality.policy(root)
+    policy = quality.policy(root, approved_sha=_template_policy(task_dir, state))
     if policy or report.exists():
         quality.verify(root, folder, capture_snapshot([root]), config=policy)
 
@@ -676,7 +726,7 @@ def _submission(task_dir: Path, state: dict, stage: str) -> dict[str, str]:
     if errors:
         raise ValueError(errors[0].format())
     if stage == "implementation":
-        _verify_checks(task_dir)
+        _verify_checks(task_dir, state)
         if QUALITY_REPORT in hashes and f"Verification: {QUALITY_REPORT}" not in path.read_text().splitlines():
             raise ValueError(f"IMPL_VERIFICATION: cite Verification: {QUALITY_REPORT}")
     if stage in ("spec", "plan"):
@@ -1419,6 +1469,7 @@ def main(argv: list[str] | None = None) -> int:
     p_mr.add_argument("--policy", type=Path, required=True)
     p_mr.add_argument("--subject", required=True)
     p_mr.add_argument("--host", required=True)
+    p_mr.add_argument("--planning-risk", choices=["low", "high"], help="opt-in planning experiment")
     p_mr.add_argument("--kind", choices=("role", "worker_profile"), default="role")
 
     action = sub.add_parser("next-action", help="resolve a route or resume without writing files")
@@ -1456,15 +1507,23 @@ def main(argv: list[str] | None = None) -> int:
     p_sv = sub.add_parser("state-validate")
     p_sv.add_argument("--task-dir", type=Path, required=True)
 
-    scaffold = sub.add_parser("scaffold-check", help="read-only preview or verification of approved scaffold paths")
-    scaffold.add_argument("--root", type=Path, required=True)
-    scaffold.add_argument("--task-id", required=True)
-    scaffold.add_argument("--verify", action="store_true")
+    template = sub.add_parser("template-manifest", help="print a template manifest for Plan approval")
+    template.add_argument("--template", choices=[TEMPLATE], required=True)
+    for command in ("scaffold-check", "scaffold-apply"):
+        scaffold = sub.add_parser(command)
+        scaffold.add_argument("--root", type=Path, required=True)
+        scaffold.add_argument("--task-id", required=True)
+        if command == "scaffold-check":
+            scaffold.add_argument("--verify", action="store_true")
+        else:
+            scaffold.add_argument("--edit-root", type=Path, required=True, help="current owner-authorized root")
 
     for command in ("quality-run", "quality-verify"):
         checks = sub.add_parser(command, help="run or verify the committed project quality policy")
         checks.add_argument("--root", type=Path, default=Path("."))
-        checks.add_argument("--output", type=Path, required=True, help="evidence/implementation/quality or temporary directory")
+        destination = checks.add_mutually_exclusive_group(required=True)
+        destination.add_argument("--output", type=Path, help="temporary directory or evidence/implementation/quality")
+        destination.add_argument("--task-id", help="approved template before first commit")
 
     p_sc = sub.add_parser("snapshot-capture")
     p_sc.add_argument("--root", type=Path, action="append", required=True)
@@ -1498,7 +1557,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "lint-handoff":
             errs = lint_handoff_text(args.path.read_text(encoding="utf-8"), args.kind)
         elif args.cmd == "model-route":
-            print(json.dumps(asdict(resolve_model_route(args.policy, args.subject, args.host, args.kind)), indent=2))
+            print(json.dumps(asdict(resolve_model_route(args.policy, args.subject, args.host, args.kind, args.planning_risk)), indent=2))
             return 0
         elif args.cmd == "state-init":
             out = init_task_state(args.root, args.task_id, args.task_type, args.mode, args.requested_mode,
@@ -1513,14 +1572,25 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         elif args.cmd == "state-validate":
             errs = validate_state_dir(args.task_dir)
-        elif args.cmd == "scaffold-check":
-            print(json.dumps(check_scaffold(args.root, args.task_id, args.verify), indent=2))
+        elif args.cmd == "template-manifest":
+            print(json.dumps(template_manifest(), indent=2))
+            return 0
+        elif args.cmd in ("scaffold-check", "scaffold-apply"):
+            print(json.dumps(check_scaffold(args.root, args.task_id, getattr(args, "verify", False),
+                                            edit_root=getattr(args, "edit_root", None)), indent=2))
             return 0
         elif args.cmd in ("quality-run", "quality-verify"):
             root = args.root.resolve()
+            approved_sha = None
+            if args.task_id:
+                check_scaffold(root, args.task_id, verify=True)
+                task = root / ".sdlc/changes" / args.task_id
+                approved_sha = _template_policy(task, json.loads((task / "state.json").read_bytes()))
+                args.output = task / "evidence/implementation/quality"
             if args.cmd == "quality-run":
-                quality.run(root, args.output, capture_snapshot([root]))
-            quality.verify(root, args.output, capture_snapshot([root]))
+                quality.run(root, args.output, capture_snapshot([root]), approved_sha=approved_sha)
+            config = quality.policy(root, approved_sha=approved_sha)
+            quality.verify(root, args.output, capture_snapshot([root]), config=config)
             print(f"OK {args.output / quality.REPORT}")
             return 0
         elif args.cmd == "snapshot-capture":

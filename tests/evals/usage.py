@@ -56,7 +56,7 @@ def _usage_from_object(obj, event_type):
                 "cached_input_tokens": sum(v or 0 for v in cached) if any(v is not None for v in cached) else None,
                 "total_tokens": (sum(inputs) + sum(outputs)
                                  if all(v is not None for v in inputs + outputs) else None),
-                "reported_cost_usd": sum(costs) if any(v is not None for v in costs) else None,
+                "reported_cost_usd": sum(costs) if all(v is not None for v in costs) else None,
                 "model": rows[0][0] if len(rows) == 1 else "mixed",
                 "usage_source": event_type + ".modelUsage",
             }
@@ -125,6 +125,9 @@ def extract_usage(trace, host):
             "total_tokens": None, "reported_cost_usd": None, "model": None,
             "usage_source": None,
         }
+    # A final model breakdown includes delegated models. A partial trace cannot
+    # establish the cost of a whole attempt, even if its last message has usage.
+    usage["terminal"] = bool(usage["usage_source"] and usage["usage_source"].split(".modelUsage")[0] in terminal)
     usage["input_tokens_include_cached"] = (False if host == "claude" else None)
     if (usage["input_tokens_include_cached"] is False
             and usage.get("cached_input_tokens") is not None
@@ -176,6 +179,9 @@ def extract_usage(trace, host):
                     tool_name = str(item.get("name") or item.get("tool_name") or "").lower()
                     if tool_name in {"task", "agent", "spawn_agent", "task_create"}:
                         worker_dispatches += 1
+    if (not usage["terminal"] or (worker_dispatches and not usage["usage_source"].endswith(".modelUsage"))):
+        usage.update(status="partial" if usage["terminal"] or usage["status"] == "available" else usage["status"],
+                     total_tokens=None, reported_cost_usd=None)
     return {
         "usage": usage,
         "assistant_turns": assistant_turns if assistant_turns else None,
@@ -197,7 +203,7 @@ def calculate_cost(trace_metrics, pricing):
     usage = trace_metrics["usage"]
     if usage.get("reported_cost_usd") is not None:
         return {"value": usage["reported_cost_usd"], "currency": "USD", "source": "host_reported"}
-    if not pricing:
+    if usage.get("status") != "available" or not pricing:
         return {"value": None, "currency": None, "source": "not_available"}
     model = usage.get("model")
     rates = pricing.get("models", {}).get(model)

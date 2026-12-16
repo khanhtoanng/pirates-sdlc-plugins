@@ -25,7 +25,7 @@ Extended submission pins the artifact and `evidence/<stage>/`. Reopen the earlie
 
 ## Project quality
 
-Review and commit [a project policy](../tests/fixtures/booking/.ai-sdlc/quality.json) at `.ai-sdlc/quality.json`. Each required command is an argument array executed in the project root. Only run trusted policies. The booking pilot checks formatting, type annotations, imports, duplicate reservations and concurrent writes followed by reload.
+Review and commit [a project policy](../plugins/ai-sdlc/templates/python-sqlite/.ai-sdlc/quality.json) at `.ai-sdlc/quality.json`. Each required command is an argument array executed in the project root. Only run trusted policies. The booking pilot checks formatting, type annotations, imports, duplicate reservations and concurrent writes followed by reload.
 
 ```sh
 out=.sdlc/changes/booking/evidence/implementation/quality

@@ -43,12 +43,15 @@ class Booking(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.database = str(Path(temp.name) / "store.db")
-        with closing(sqlite3.connect(self.database)) as db:
-            db.execute("CREATE TABLE bookings(slot TEXT PRIMARY KEY, visitor TEXT NOT NULL)")
 
     def test_conflict(self):
         self.assertEqual(reserve(self.database, "nine", "An"), "confirmed")
         self.assertEqual(reserve(self.database, "nine", "Binh"), "conflict")
+
+    def test_missing_slot(self):
+        reserve(self.database, "nine", "An")
+        output = subprocess.check_output([sys.executable, "booking.py", self.database, "ten"], text=True)
+        self.assertEqual(output.strip(), "available")
 
     def test_race_and_reload(self):
         start = Barrier(2, timeout=10)

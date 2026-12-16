@@ -73,6 +73,23 @@ def _scan_task_dir(root, task_dir):
         except (OSError, ValueError, TypeError):
             pass
 
+    folder = task_dir / "evidence/implementation/quality"
+    if folder.resolve() == folder:
+        for failure in sorted(folder.glob("failed-*.json")):
+            if failure.is_symlink() or not failure.is_file():
+                continue
+            try:
+                item = json.loads(failure.read_bytes())
+                name, policy = item["command_id"], item["policy_sha256"]
+                if (item["exit_code"] == 0 or not re.fullmatch(r"[a-z][a-z0-9_-]*", name)
+                        or not re.fullmatch(r"[0-9a-f]{64}", policy)):
+                    continue
+            except (ValueError, KeyError, OSError, TypeError):
+                continue
+            findings.append({"task_id": task_id, "artifact": failure.relative_to(root).as_posix(),
+                             "signature": f"quality/{policy[:12]}/{name}", "severity": "Medium",
+                             "symbols": [name], "summary": f"Investigate failed {name} check"})
+
     for md_path in sorted(task_dir.glob("*.md")):
         if md_path.is_symlink():
             continue
