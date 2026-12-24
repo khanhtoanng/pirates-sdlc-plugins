@@ -174,39 +174,6 @@ class SdlcCoreTests(unittest.TestCase):
             self.assertIn("REVIEW_UNVERIFIED_PASS", rev_errs)
             self.assertIn("REVIEW_BLOCKING_FINDING_PASS", rev_errs)
 
-    def test_context_manifest_freshness_and_doctor(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "svc.py").write_text("v = 1\n", encoding="utf-8")
-            _git_init(root)
-            head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
-            blob = subprocess.check_output(["git", "-C", str(root), "hash-object", "svc.py"], text=True).strip()
-            ctx = root / ".ai-sdlc/context"
-            ctx.mkdir(parents=True)
-            (ctx / "manifest.json").write_text(
-                json.dumps({"source_revision": head, "source_blobs": {"svc.py": blob}}),
-                encoding="utf-8",
-            )
-            self.assertEqual(sdlc_core.check_context_manifest(root)["status"], "FRESH")
-
-            (root / "svc.py").write_text("v = 2\n", encoding="utf-8")
-            self.assertEqual(sdlc_core.check_context_manifest(root)["status"], "STALE")
-
-            fake_plugin = Path(tmp) / "fake-plugin"
-            (fake_plugin / ".claude-plugin").mkdir(parents=True)
-            (fake_plugin / ".cursor-plugin").mkdir(parents=True)
-            (fake_plugin / "agents").mkdir(parents=True)
-            (fake_plugin / ".claude-plugin/plugin.json").write_text("{}", encoding="utf-8")
-            (fake_plugin / ".cursor-plugin/plugin.json").write_text("{}", encoding="utf-8")
-            (fake_plugin / "agents/sdlc-reviewer.md").write_text(
-                "---\ntools: Read, Grep, Glob\nreadonly: true\n---\n", encoding="utf-8"
-            )
-            (root / ".claude/skills/sdlc-work").mkdir(parents=True)
-            doc = sdlc_core.run_doctor(fake_plugin, root)
-            self.assertFalse(doc["plugin_ready"])
-            self.assertEqual(doc["reviewer_dispatch"], "not_verified")
-            self.assertIn("legacy_project_skill_conflict:.claude/skills/sdlc-work", doc["issues"])
-
 
 if __name__ == "__main__":
     unittest.main()

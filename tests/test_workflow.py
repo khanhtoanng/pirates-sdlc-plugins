@@ -248,6 +248,22 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fresh review"):
             core.transition_stage(self.task, "review", "approved", response_ref="approve")
 
+    def test_independent_pass_closes_review(self):
+        (self.root / "app.py").write_text("x = 1")
+        _git_init(self.root)
+        self.approve("diagnosis_plan")
+        core.transition_stage(self.task, "implementation", "in_progress")
+        self.implementation.write_text("Command: python -m unittest\nOutcome: PASS")
+        self.assertTrue(core.lint_artifact(self.implementation, "implementation"))
+        self.implementation.write_text(self.implementation.read_text() + "\nEvidence: trace-2")
+        self.approve("implementation")
+        core.transition_stage(self.task, "review", "in_progress")
+        review = self.task / "03-review.md"
+        review.write_text("INDEPENDENCE: VERIFIED\nVerdict: AI PASS\nSnapshot: " +
+                          core.capture_snapshot([self.root]).sha256)
+        state = core.transition_stage(self.task, "review", "approved")
+        self.assertEqual(state["status"], "completed")
+
     def test_second_root_policy_cannot_be_skipped(self):
         with tempfile.TemporaryDirectory() as tmp:
             other = Path(tmp)

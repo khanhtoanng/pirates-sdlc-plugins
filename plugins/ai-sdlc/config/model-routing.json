@@ -1,18 +1,16 @@
 {
-  "schema_version": 4,
-  "routine_planning": "isolated_deep",
+  "schema_version": 5,
   "families": {
-    "deep": "opus",
-    "routine": "sonnet"
-  },
-  "worker_profiles": {
-    "explorer": "read_only",
-    "researcher": "read_only",
-    "implementer": "approved_slice",
-    "verifier": "read_only"
+    "deep": "opus"
   },
   "host_adapters": {
-    "claude": {"selection": "alias", "verification": "host_trace_required"},
-    "cursor": {"selection": "inherit", "verification": "live_smoke_required"}
+    "claude": {
+      "selection": "alias",
+      "verification": "host_trace_required"
+    },
+    "cursor": {
+      "selection": "inherit",
+      "verification": "live_smoke_required"
+    }
   }
 }

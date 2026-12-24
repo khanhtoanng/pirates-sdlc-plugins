@@ -6,7 +6,7 @@
 
 1. Inspect the request, ticket, project context, and any prior Spike `PROCEED` brief. Resolve repository facts before asking the owner.
 2. Describe the problem independently of any proposed technical solution; list affected users, intended outcome, scope, and non-goals.
-3. Ask only consequential unresolved WHY/WHO/scope frontier questions via `practices/discovery-interview.md`.
+3. Ask only consequential unresolved WHY/WHO/scope frontier questions via `practices/spec-coverage.md`.
 4. Return `READY`, `NEEDS DECISION`, or `BLOCKED` with a draft covering Problem, Target user, Outcome and Scope for the coordinator.
 
 ## Boundaries

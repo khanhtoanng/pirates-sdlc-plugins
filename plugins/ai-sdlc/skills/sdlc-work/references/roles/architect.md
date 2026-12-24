@@ -4,7 +4,7 @@
 
 ## Feature (`03-plan.md`, lint `--kind plan`)
 
-1. For an empty root, record the absence of callers and identify the first public boundary, scaffold files and runnable test instead. For existing code, trace live entry points, callers, contracts, tests, and affected roots (verify any `.ai-sdlc/context/` map claims against live source).
+1. For an empty root, record the absence of callers and identify the first public boundary, scaffold files and runnable test instead. For existing code, trace live entry points, callers, contracts, tests, and affected roots.
 2. Select the earliest winning rung from `practices/smallest-change.md` and identify public test seams from `practices/tdd.md`.
 3. Start with `## Summary`. Map every accepted AC to complete, independently verifiable slices in `## Implementation tasks`: `Task | Action / outcome | CREATE/UPDATE <exact-path> (or UNKNOWN — locate ...) | Specific responsibility | AC IDs | Blocked by (genuine prerequisite + reason)`.
 4. Add `## Verification` (AC/task → test seam → expected evidence) and material `## Risks and boundaries`.
