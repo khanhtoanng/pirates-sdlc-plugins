@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.16.0-rc.1 (unreleased)
+## 0.17.0-rc.1 (unreleased)
+
+- Added Standard task records, baseline-aware review and advisory Claude Code hooks.
+- Consolidated four skills, inline planning, independent review and schema 5 routing.
+- Added opt-in workspace commands, local usage counts and a unified evaluation catalog.
+- See [Migration](MIGRATION.md) for command changes.
+
+## 0.16.0-rc.1
 
 - Unify planning under a read-only agent. Add separate inline and model trials with evidence gates.
 - Verify per-root quality, manual evidence and review digests. Retire setup configuration generation.
@@ -37,7 +44,7 @@
 - Clarify task-record snapshot exclusions, pre-existing test failures, Spike decision-brief reuse and canonical status vocabulary.
 - Align Copilot host discovery, Codex fallback skill copies and removed-reference checks; extend static validation for these contracts.
 
-## Unreleased
+## 0.10.0
 
 - Added approval-first `sdlc-setup map` generation for a compact, source-tracked project context bundle; Architect, Developer and Reviewer consume it with live-source verification.
 

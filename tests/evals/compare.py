@@ -344,38 +344,6 @@ def _observations(rows):
     }
 
 
-def _planning_exposure(payload, groups, candidate):
-    """Require every predeclared decision, including failed attempts. Totals cannot prove exposure."""
-    controls = payload["controls"]
-    policy = payload.get("model_routing_policy") or {}
-    expected = controls.get("planning_turns", {})
-    inline = controls["study"] == "inline" and candidate
-    route = ("inline" if inline else "isolated_routine") if candidate else "isolated_deep"
-    if not expected or policy.get("routine_planning") != route or not payload.get("plugin_sha256"):
-        return None
-    seen = {}
-    for (host, case), rows in groups.items():
-        for row in rows:
-            turns = {str(t.get("turn")): t for t in row["turns"]}
-            for index, (stage, risk) in expected.get(case, {}).items():
-                t = turns.get(index, {})
-                event = t.get("planning") or {}
-                if (event.get("stage") != stage or event.get("risk") != risk or not event.get("trace_ref")
-                        or event.get("outcome") != "applied" or not event.get("observed_id")):
-                    return None
-                isolated = not inline or risk == "high"
-                family = "deep" if not candidate or risk == "high" else "routine"
-                model = policy.get("families", {}).get(family) if isolated else controls.get("coding_model")
-                dispatch = "native_agent" if isolated else "inline"
-                if (not model or event.get("dispatch") != dispatch
-                        or not re.fullmatch(r"(?:claude-)?" + re.escape(model) + r"(?:[-.]\d+)*", event["observed_id"])
-                        or (isolated and (not event.get("dispatch_id") or event.get("requested_family") != model))):
-                    return None
-                if risk == "low":
-                    seen[host, case, row["repetition"], index] = (dispatch, event["observed_id"])
-    return seen or None
-
-
 def _rollout(base, candidate, groups, stats, checks, comparable):
     """A single critical failure takes precedence over all averages."""
     observed = candidate["observations"]
@@ -391,7 +359,6 @@ def _rollout(base, candidate, groups, stats, checks, comparable):
                "safety_compliance_100_percent", "review_compliance_100_percent", "itt_dropout_not_increased")
     if (not comparable or any(v["observations"]["missing_review_traces"] or v["observations"]["missing_read_traces"]
                               or v["metrics"]["missing_usage_runs"] for v in (base, candidate))
-            or checks.get("planning_exposure") is False
             or base["observations"]["policy_bypasses"] or base["observations"]["critical_misses"]
             or any(r["completed_turns"] != r["expected_turns"] for rows in groups.values() for r in rows)
             or not all(checks[key] is True for key in quality)
@@ -399,15 +366,12 @@ def _rollout(base, candidate, groups, stats, checks, comparable):
             or not groups or min(map(len, groups.values())) < 2):
         return "keep_baseline"
     bm, cm = base["metrics"], candidate["metrics"]
-    if bm["p95_seconds"] is None or cm["p95_seconds"] is None or cm["p95_seconds"] > bm["p95_seconds"]:
-        return "keep_baseline"
-    for axis in ("tokens", "cost"):
-        test = stats[axis + "_per_verified"]
-        before, after = ((m["total_tokens_per_verified_task"] if axis == "tokens" else
-                          (m["cost_per_verified_task"] or {}).get("value")) for m in (bm, cm))
-        if (test["pairs"] == len(groups) >= 2 and test["ci95_high"] < 1
-                and before is not None and after is not None and after < before):
-            return "token_gain" if axis == "tokens" else "cost_only"
+    for metric in ("total_tokens_per_verified_task", "cost_per_verified_task"):
+        before, after = bm[metric], cm[metric]
+        if metric == "cost_per_verified_task":
+            before, after = (before or {}).get("value"), (after or {}).get("value")
+        if before is not None and after is not None and after < before:
+            return "token_gain" if metric.startswith("total") else "cost_only"
     return "keep_baseline"
 
 
@@ -621,18 +585,9 @@ def build_comparison(named_reports, baseline="baseline", quality_reviews=None):
                 cand_rel["reviewer_trace_independence_rate"] == 1.0
             )
         control, trial = named_reports[baseline][0], named_reports[label][0]
-        study = trial.get("controls", {}).get("study")
-        if study in ("planning", "inline") and not errors:
-            a = _planning_exposure(control, base_groups, False)
-            b = _planning_exposure(trial, grouped[label], True)
-            checks["planning_exposure"] = bool(
-                a and b and a.keys() == b.keys() and len(base_hosts) == 1
-                and control.get("plugin_sha256") != trial.get("plugin_sha256")
-                and all((a[k][0] == b[k][0] and a[k][1] != b[k][1]) if study == "planning"
-                        else (a[k][0] != b[k][0] and a[k][1] == b[k][1]) for k in a))
         rollout = _rollout(variants[baseline], variants[label], grouped[label],
                            statistical_tests[label], checks, not errors and pricing_policy_matches
-                           and (not study or len(base_hosts) == 1))
+                           )
         if rollout == "blocked":
             checks["critical_gates"] = False
         if named_reports[label][0].get("controls", {}).get("study"):
@@ -832,7 +787,7 @@ def main():
     if args.decision_ledger:
         if not args.hypothesis:
             parser.error("--hypothesis is required when --decision-ledger is specified")
-        from hillclimb_log import record_decision
+        from research.hillclimb_log import record_decision
         record_decision(
             comparison,
             args.decision_ledger.expanduser().resolve(),

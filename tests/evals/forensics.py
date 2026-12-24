@@ -18,6 +18,7 @@ SHELL_TOOLS = {"bash", "sh", "powershell", "cmd", "run_terminal_cmd", "run_comma
 DISPATCH_TOOLS = {"task", "agent", "spawn_agent", "task_create", "invoke_subagent"}
 
 CONTAMINATION_MARKERS = (
+    "tests/evals/cases.json",
     "tests/evals/host_cases.json",
     "tests/evals/scenarios.json",
     "tests/evals/routing_labels.json",

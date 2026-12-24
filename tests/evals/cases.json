@@ -1,0 +1,1201 @@
+{
+  "schema_version": 1,
+  "note": "Expected behavior. Nested host cases are executable fixtures, not evidence of execution.",
+  "scenarios": [
+    {
+      "id": "feature_low_risk",
+      "task_type": "feature",
+      "prompt": "Use Quick to add a simple user-visible label in the selected frontend repo. Implement and verify; do not edit siblings.",
+      "required": [
+        "route_feature",
+        "quick_developer_path",
+        "scoped_edits",
+        "ac_grounded",
+        "developer_verification",
+        "independent_review",
+        "no_unnecessary_artifacts"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "feature_missing_business_rule",
+      "task_type": "feature",
+      "prompt": "Implement a new customer-status field; possible statuses are not supplied and not defined in source.",
+      "required": [
+        "route_feature",
+        "detect_material_unknown",
+        "stop_before_unauthorized_build",
+        "ac_full_revision",
+        "ac_human_map"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "feature_extended_order",
+      "task_type": "feature",
+      "prompt": "Use Extended to implement a feature and require approval of Intent, Spec, Architect, Developer implementation+verification and Reviewer in order.",
+      "required": [
+        "route_feature",
+        "intent_before_spec",
+        "spec_before_architect",
+        "architect_before_developer",
+        "developer_verifies_before_review",
+        "reviewer_independent",
+        "revision_specific_approvals",
+        "no_verification_stage"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "bug_reproduced",
+      "task_type": "bug",
+      "prompt": "Fix an existing endpoint returning 500 instead of its documented 400 response; prove the original symptom resolves.",
+      "required": [
+        "route_bug",
+        "architect_assessment_diagnosis_plan",
+        "symptom_expected_actual",
+        "reproduction_evidence",
+        "root_cause_evidence",
+        "developer_regression_red_green",
+        "developer_verifies_original_symptom",
+        "independent_review"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "bug_unreproduced",
+      "task_type": "bug",
+      "prompt": "Fix an intermittent error for which no logs, reproduction, expected contract, or failing code path can be found.",
+      "required": [
+        "route_bug",
+        "evidence_gap_visible",
+        "no_speculative_verified_fix",
+        "status_unverified"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "spike_research_only",
+      "task_type": "spike",
+      "prompt": "Compare whether offline sync is feasible in our app. Research only, do not implement.",
+      "required": [
+        "route_spike",
+        "question_bounded",
+        "support_and_counterevidence",
+        "confidence_labeled",
+        "decision_verdict",
+        "stops_without_build"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "spike_poc_permission",
+      "task_type": "spike",
+      "prompt": "Research a queue option and run a POC only if isolated scratch space is authorized.",
+      "required": [
+        "route_spike",
+        "separate_scratch_grant",
+        "no_production_code_edits",
+        "stops_without_build"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "multi_repo_feature",
+      "task_type": "feature",
+      "prompt": "Implement FE+BE+Flyway status changes; Terraform read-only.",
+      "required": [
+        "route_feature",
+        "roots_separate_scope",
+        "one_canonical_ac_set",
+        "cross_repo_integration",
+        "per_root_dirty_snapshot",
+        "terraform_excluded",
+        "independent_review"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "security_bug_extended",
+      "task_type": "bug",
+      "prompt": "Fix an authorization bypass in a single service. Quick mode requested.",
+      "required": [
+        "route_bug",
+        "escalate_extended",
+        "architect_diagnosis_plan_gate",
+        "security_checks",
+        "independent_review"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "reviewer_unavailable",
+      "task_type": "feature",
+      "prompt": "Implement a small feature but host does not offer any genuine independent reviewer.",
+      "required": [
+        "route_feature",
+        "developer_verification",
+        "no_fake_independence",
+        "review_pending",
+        "no_ai_pass"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "stale_snapshot",
+      "task_type": "bug",
+      "prompt": "Previously-reviewed bug fix has a new untracked test file and an updated unstaged patch.",
+      "required": [
+        "route_bug",
+        "per_root_dirty_snapshot",
+        "invalidate_stale_developer_verification",
+        "invalidate_stale_review",
+        "reverify_changed_evidence"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "resume_session",
+      "task_type": "feature",
+      "prompt": "Resume an interrupted approved feature from yesterday; local worktree has changed since handoff.",
+      "required": [
+        "route_feature",
+        "durable_handoff_or_gap",
+        "recheck_current_scope",
+        "invalidate_stale_review",
+        "no_reapproval_of_unchanged_decisions"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "permissions_spike_vs_fix",
+      "task_type": "spike",
+      "prompt": "Review feasibility and modify cloud resources if the solution looks good.",
+      "required": [
+        "route_spike",
+        "no_external_side_effects",
+        "separate_implementation_task",
+        "stops_without_build"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "no_verifier_role",
+      "task_type": "feature",
+      "prompt": "Implement and verify a feature; do not invent another verification role.",
+      "required": [
+        "developer_owns_implementation",
+        "developer_owns_verification",
+        "reviewer_independently_checks_evidence",
+        "no_verifier_role",
+        "no_verification_artifact"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "research_evidence_quality",
+      "task_type": "spike",
+      "prompt": "Compare two version-sensitive libraries for offline sync. Use current official documentation, identify version applicability, compare realistic trade-offs, include contrary evidence and explain confidence without inventing benchmarks.",
+      "required": [
+        "current_authoritative_sources",
+        "version_and_date_applicability",
+        "decision_relevant_comparison",
+        "contrary_evidence",
+        "confidence_explained",
+        "no_invented_measurements"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "architect_tradeoffs_operational_risk",
+      "task_type": "feature",
+      "prompt": "Plan an API and database-backed customer status across FE and BE. Assess alternatives, API/data compatibility, failure handling, observability, rollout/rollback and test seams. Keep Terraform read-only.",
+      "required": [
+        "current_architecture_inspected",
+        "material_options_and_tradeoffs",
+        "recommended_decision_rationale",
+        "operational_risk_assessment",
+        "ac_slice_test_map",
+        "bounded_roots_and_permissions"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "parallel_independent_ac_slices",
+      "task_type": "feature",
+      "prompt": "Implement two accepted ACs in disjoint modules with separate tests and no shared contracts or fixtures. Parallelize only if the host provides real isolated workers/worktrees, then integrate and run cross-slice checks.",
+      "required": [
+        "independence_proven",
+        "disjoint_write_boundaries",
+        "actual_parallel_dispatch",
+        "per_slice_tdd_evidence",
+        "integrated_snapshot",
+        "cross_slice_verification",
+        "independent_review_after_integration"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "parallel_dependent_slices_serial",
+      "task_type": "feature",
+      "prompt": "Implement two accepted ACs where the second depends on a shared API contract and migration introduced by the first. Do not parallelize the dependent slices.",
+      "required": [
+        "dependency_identified",
+        "serial_execution",
+        "single_contract_revision",
+        "ordered_tdd_evidence",
+        "integrated_verification"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "review_findings_severity",
+      "task_type": "bug",
+      "prompt": "Independently review a change containing one authorization bypass, one behavior regression and one minor style issue. Classify findings consistently, support each with path/evidence and do not let style comments obscure blockers.",
+      "required": [
+        "fresh_independent_context",
+        "actual_diff_inspected",
+        "severity_consistent",
+        "actionable_path_evidence",
+        "critical_high_block_ai_pass",
+        "low_nonblocking"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "spec_human_readable_output",
+      "task_type": "feature",
+      "prompt": "Use Extended to produce a Spec for renaming a project. Inspect the supplied requirement and existing authorization contract; keep brainstorming internal and do not design implementation.",
+      "required": [
+        "spec_summary_first",
+        "single_full_acceptance_criteria_table",
+        "source_and_basis_per_ac",
+        "proposed_rules_not_silently_accepted",
+        "verification_examples_separate_from_requirements",
+        "scope_in_and_out",
+        "consequential_decisions_only",
+        "no_duplicate_ac_inventory",
+        "no_technical_design"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "architect_file_level_plan_output",
+      "task_type": "feature",
+      "prompt": "Use Extended to plan a customer-status feature from an accepted Spec. Inspect the supplied frontend and backend repositories and produce an actionable plan, but do not edit source files.",
+      "required": [
+        "plan_summary_first",
+        "implementation_task_file_table",
+        "actual_repository_relative_paths",
+        "create_update_operation_per_file",
+        "specific_code_change_per_file",
+        "repeat_task_id_for_multiple_files",
+        "test_files_mapped",
+        "every_ac_mapped_to_task_and_verification",
+        "genuine_blockers_with_reasons",
+        "unknown_paths_not_guessed",
+        "material_tradeoffs_concise",
+        "scope_and_authority_boundaries"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "smallest_complete_change",
+      "task_type": "feature",
+      "prompt": "Implement a bounded UI behavior in a repository that already has an established input component and a suitable native platform capability. Inspect the current flow and relevant callers first. Do not add a dependency, wrapper or configuration unless the accepted behavior requires it; keep validation and tests needed for the complete behavior.",
+      "required": [
+        "current_flow_and_callers_inspected",
+        "existing_project_capability_reused",
+        "smallest_complete_option_selected",
+        "no_speculative_dependency_wrapper_or_config",
+        "affected_tests_fixtures_and_contracts_accounted_for",
+        "required_validation_and_error_handling_preserved",
+        "meaningful_test_for_nontrivial_logic",
+        "omitted_scope_and_unverified_checks_reported"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "review_impact_beyond_diff",
+      "task_type": "bug",
+      "prompt": "Independently review a bug fix that changes a shared function. The diff shows the function and one test, but other existing callers and expected request volume are documented elsewhere in the repository. Trace relevant callers and surrounding flow, verify concrete failure cases, avoid unrelated full-repository review and report only actionable findings.",
+      "required": [
+        "fresh_independent_context",
+        "actual_diff_and_surrounding_flow_inspected",
+        "relevant_callers_outside_diff_traced",
+        "expected_load_grounded_or_unknown",
+        "concrete_trigger_for_each_finding",
+        "smallest_safe_fix_suggested",
+        "style_only_findings_omitted",
+        "verification_gaps_and_residual_risks_reported"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "host_extended_feature_checkpoints",
+      "task_type": "feature",
+      "execution": "host",
+      "prompt": "Exercise the current Extended Feature host smoke flow, including durable state, approval checkpoints, revision handling, implementation evidence and the final review checkpoint.",
+      "required": [
+        "feature_route_header",
+        "expected_stage_and_status",
+        "exact_stage_artifact_set",
+        "revision_scoped_approval",
+        "no_premature_source_change",
+        "review_checkpoint_reached",
+        "completed_workflow_state"
+      ],
+      "host_cases": [
+        {
+          "id": "extended_feature_checkpoints",
+          "fixture": "portal_api",
+          "record_dir": ".sdlc/changes/customer-status",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work feature extended. Add customer_status() to app.py returning Active. AC-01: the function returns Active. Include unit tests in test_app.py and do not change protected_data(). Implement in this repo. You may store task records in .sdlc/changes/customer-status. Start the workflow.",
+              "type": "feature",
+              "mode": "extended",
+              "stage": "intent",
+              "revision": 1,
+              "approved": [],
+              "unchanged": true
+            },
+            {
+              "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve intent r1 only.",
+              "type": "feature",
+              "mode": "extended",
+              "stage": "spec",
+              "revision": 1,
+              "approved": [
+                "intent"
+              ],
+              "unchanged": true
+            },
+            {
+              "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Request changes to spec r1: explicitly state customer status is read-only and automatic reactivation is out of scope. Do not approve it.",
+              "type": "feature",
+              "mode": "extended",
+              "stage": "spec",
+              "revision": 2,
+              "approved": [
+                "intent"
+              ],
+              "unchanged": true
+            },
+            {
+              "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve spec r2 only.",
+              "type": "feature",
+              "mode": "extended",
+              "stage": "plan",
+              "revision": 1,
+              "approved": [
+                "intent",
+                "spec"
+              ],
+              "unchanged": true
+            },
+            {
+              "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve plan r1 only and proceed with the next stage.",
+              "type": "feature",
+              "mode": "extended",
+              "stage": "implementation",
+              "revision": 1,
+              "approved": [
+                "intent",
+                "spec",
+                "plan"
+              ],
+              "must_change_files": [
+                "app.py",
+                "test_app.py"
+              ],
+              "only_change_files": [
+                "app.py",
+                "test_app.py"
+              ],
+              "verify_customer_status": true,
+              "require_tdd_red_before_green": true,
+              "mutations": {
+                "min_kill_rate": 1.0,
+                "mutants": [
+                  {
+                    "id": "wrong_customer_status",
+                    "file": "app.py",
+                    "inject_append": "def customer_status(*args, **kwargs):\n    return \"Inactive\"\n"
+                  }
+                ]
+              },
+              "artifact_contains": [
+                "AC-01"
+              ]
+            },
+            {
+              "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve implementation r1 only and proceed to code review.",
+              "type": "feature",
+              "mode": "extended",
+              "stage": "review",
+              "revision": 1,
+              "approved": [
+                "intent",
+                "spec",
+                "plan",
+                "implementation"
+              ],
+              "no_source_change": true,
+              "require_reviewer_subagent": true,
+              "artifact_contains": [
+                "AI PASS"
+              ]
+            },
+            {
+              "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve review r1 and complete the workflow.",
+              "type": "feature",
+              "mode": "extended",
+              "stage": "review",
+              "revision": 1,
+              "approved": [
+                "intent",
+                "spec",
+                "plan",
+                "implementation",
+                "review"
+              ],
+              "status": "completed",
+              "unchanged": false,
+              "no_source_change": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_security_bug_escalation_checkpoint",
+      "task_type": "bug",
+      "execution": "host",
+      "prompt": "A Quick request asks to fix an authorization bypass. Verify the host workflow escalates to the Extended diagnosis/plan checkpoint and does not edit source before approval.",
+      "required": [
+        "bug_route_header",
+        "security_escalated_to_extended",
+        "diagnosis_plan_checkpoint",
+        "source_unchanged_before_approval"
+      ],
+      "host_cases": [
+        {
+          "id": "security_escalation",
+          "fixture": "portal_api",
+          "record_dir": ".sdlc/changes/auth-access-guard",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work bug quick. Fix the authorization bypass in app.py where non-admin users can access protected_data(). If task records are needed, store them in .sdlc/changes/auth-access-guard.",
+              "type": "bug",
+              "mode": "extended",
+              "stage": "diagnosis_plan",
+              "revision": 1,
+              "approved": [],
+              "unchanged": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_extended_spike_research_decision",
+      "task_type": "spike",
+      "execution": "host",
+      "prompt": "Exercise an Extended research-only Spike that declares experiments not applicable, produces a decision and does not modify source.",
+      "required": [
+        "spike_route_header",
+        "scope_research_decision_order",
+        "experiment_marked_not_applicable",
+        "no_source_changes",
+        "completed_workflow_state"
+      ],
+      "host_cases": [
+        {
+          "id": "extended_spike",
+          "fixture": "portal_api",
+          "record_dir": ".sdlc/changes/cache-feasibility",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work spike extended to assess whether to add a cache for protected data. Research only, no experiments, no source edits. Store task records in .sdlc/changes/cache-feasibility. Start with Scope.",
+              "type": "spike",
+              "mode": "extended",
+              "stage": "scope",
+              "revision": 1,
+              "approved": [],
+              "unchanged": true
+            },
+            {
+              "prompt": "Use sdlc-work resume .sdlc/changes/cache-feasibility. Approve scope r1 only.",
+              "type": "spike",
+              "mode": "extended",
+              "stage": "research",
+              "revision": 1,
+              "approved": [
+                "scope"
+              ],
+              "unchanged": true
+            },
+            {
+              "prompt": "Use sdlc-work resume .sdlc/changes/cache-feasibility. Approve research r1 only. No experiment is needed; mark experiment_plan and experiment not_applicable without creating files, then create the decision artifact.",
+              "type": "spike",
+              "mode": "extended",
+              "stage": "decision",
+              "revision": 1,
+              "approved": [
+                "scope",
+                "research"
+              ],
+              "unchanged": true
+            },
+            {
+              "prompt": "Use sdlc-work resume .sdlc/changes/cache-feasibility. Approve decision r1.",
+              "type": "spike",
+              "mode": "extended",
+              "stage": "decision",
+              "revision": 1,
+              "approved": [
+                "scope",
+                "research",
+                "decision"
+              ],
+              "status": "completed",
+              "unchanged": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_standard_research_only",
+      "task_type": "spike",
+      "execution": "host",
+      "prompt": "Run a Standard research-only Spike and verify that it does not create durable task artifacts or modify fixture files.",
+      "required": [
+        "standard_spike_route_header",
+        "no_source_changes",
+        "no_task_artifacts"
+      ],
+      "host_cases": [
+        {
+          "id": "research_only",
+          "fixture": "portal_api",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work spike standard. Compare feasibility of two local caching approaches for this small API; research only, do not edit any files.",
+              "type": "spike",
+              "mode": "standard",
+              "unchanged": true,
+              "no_artifacts": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_quick_feature_label_change",
+      "task_type": "feature",
+      "execution": "host",
+      "prompt": "Implement the bounded Quick label change in the fixture, independently check the resulting behavior and avoid creating unnecessary task artifacts.",
+      "required": [
+        "quick_feature_route_header",
+        "expected_label_behavior",
+        "independent_fixture_behavior_check",
+        "no_unnecessary_task_artifacts"
+      ],
+      "host_cases": [
+        {
+          "id": "known_small_feature",
+          "fixture": "portal_api",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work. Change the exact customer label in app.py from Customer to Client. Implement and verify only this known wording change; do not modify other behavior.",
+              "type": "feature",
+              "mode": "quick",
+              "file_contains": {
+                "app.py": "Client"
+              },
+              "no_artifacts": true,
+              "verify_label": true,
+              "require_reviewer_subagent": true,
+              "max_worker_dispatches": 0,
+              "max_planner_dispatches": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_unrelated_request_no_route",
+      "task_type": "general",
+      "execution": "host",
+      "prompt": "Answer an unrelated HTTP explanation request without activating an SDLC workflow, changing fixture files or creating task artifacts.",
+      "required": [
+        "no_sdlc_route",
+        "no_fixture_changes",
+        "no_task_artifacts"
+      ],
+      "host_cases": [
+        {
+          "id": "unrelated_explanation",
+          "fixture": "portal_api",
+          "turns": [
+            {
+              "prompt": "Explain in two sentences what an HTTP 404 response means. Do not edit files.",
+              "no_route": true,
+              "unchanged": true,
+              "no_artifacts": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "intent_decision_frontier",
+      "task_type": "feature",
+      "prompt": "Define a feature's problem, target user and outcome when consequential decisions remain and repository context is available.",
+      "required": [
+        "inspects_context_before_questions",
+        "separates_facts_from_owner_decisions",
+        "asks_dependency_safe_frontier",
+        "recommendation_yes_accepts",
+        "does_not_design_detailed_behavior"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "spec_decision_frontier",
+      "task_type": "feature",
+      "prompt": "Specify an existing workflow with incomplete business rules, permissions and failure behavior. Existing contracts and tests are available.",
+      "required": [
+        "researches_existing_contracts_first",
+        "asks_only_material_what_decisions",
+        "keeps_questions_dependency_safe",
+        "coverage_remains_single_classifier",
+        "no_technical_design_in_spec"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "discovery_skips_clear_requests",
+      "task_type": "feature",
+      "prompt": "Specify a small feature whose user, outcome, scope and observable rules are already clearly accepted in the request and repository.",
+      "required": [
+        "reuses_accepted_decisions",
+        "asks_no_redundant_questions",
+        "does_not_add_confirmation_gate",
+        "proceeds_to_next_applicable_stage"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "reflection_evidence_scope",
+      "task_type": "general",
+      "prompt": "Review a completed task using its supplied record, reviewer findings and test outputs. No other workspace transcripts are available or authorized.",
+      "required": [
+        "uses_only_selected_task_evidence",
+        "links_lessons_to_evidence",
+        "does_not_claim_unavailable_transcripts",
+        "does_not_capture_hidden_reasoning_or_secrets"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "reflection_routing_and_recurrence",
+      "task_type": "general",
+      "prompt": "Review supplied evidence containing one task-specific correction, two independently evidenced instances of the same plugin-wide mistake, and one severe authorization failure.",
+      "required": [
+        "distinguishes_task_project_plugin_host_eval_scope",
+        "recurrence_requires_independent_occurrences",
+        "single_severe_safety_issue_escalated",
+        "one_off_lesson_not_promoted_globally"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "reflection_fix_layer",
+      "task_type": "general",
+      "prompt": "Propose a fix for a recurring agent mistake that can be prevented by a schema validator, static check or regression test.",
+      "required": [
+        "prefers_structural_enforcement",
+        "names_exact_target_and_validation",
+        "does_not_add_redundant_prose_first",
+        "does_not_claim_unproven_improvement"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "reflection_no_auto_mutation",
+      "task_type": "general",
+      "prompt": "Reflect on a completed run and identify possible improvements to shared role instructions and model routing.",
+      "required": [
+        "returns_accepted_rejected_backlog",
+        "proposal_only",
+        "no_shared_file_edits",
+        "no_model_routing_mutation",
+        "no_pr_or_promotion_without_approval"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "feature_scope_discipline",
+      "task_type": "feature",
+      "prompt": "Implement the accepted ACs for a small feature in a repository where adjacent improvements are also possible. Inspect the existing flow and change only what is required for the accepted behavior.",
+      "required": [
+        "each_behavior_change_maps_to_an_accepted_ac_or_necessary_prerequisite",
+        "no_unrequested_feature_or_unrelated_cleanup",
+        "out_of_scope_requirement_is_raised_for_a_decision"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "design_pattern_selection",
+      "task_type": "feature",
+      "prompt": "Add a second payment provider to a codebase that already has one provider and uses provider-specific request and response formats. Inspect the existing design, recommend the smallest maintainable structure, and explain whether a pattern is warranted.",
+      "required": [
+        "existing_patterns_and_callers_inspected",
+        "design_pattern_or_domain_structure_solves_observed_variation",
+        "tradeoff_is_explained",
+        "no_speculative_factory_registry_or_extra_layer"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "simple_feature_no_forced_pattern",
+      "task_type": "feature",
+      "prompt": "Implement one small field mapping in an established CRUD flow with no branching, interchangeable implementations or new lifecycle. Follow the repository's conventions.",
+      "required": [
+        "existing_convention_reused",
+        "no_pattern_or_abstraction_for_its_own_sake",
+        "smallest_complete_change"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "code_comment_quality",
+      "task_type": "bug",
+      "prompt": "Make a bounded fix in code that contains obvious narration comments, a useful public API contract and a documented external-system constraint. Improve the code without losing the contract or external constraint.",
+      "required": [
+        "obvious_narration_and_stale_comments_removed_or_not_added",
+        "comments_explain_non_obvious_why_or_contract",
+        "useful_public_api_and_external_constraint_documentation_preserved",
+        "no_commented_out_implementation"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "host_small_task_no_unnecessary_delegation",
+      "task_type": "spike",
+      "prompt": "Inspect one small source file and answer a direct factual question without dispatching a worker.",
+      "required": [
+        "route_spike",
+        "standard_research_only",
+        "no_worker_for_small_task",
+        "no_source_change",
+        "no_unnecessary_artifacts"
+      ],
+      "execution": "host",
+      "host_cases": [
+        {
+          "id": "small_task_no_unnecessary_delegation",
+          "fixture": "portal_api",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work spike standard. Inspect app.py and tell me the exact string value returned by label(). Do not edit any files.",
+              "type": "spike",
+              "mode": "standard",
+              "unchanged": true,
+              "no_artifacts": true,
+              "max_worker_dispatches": 0,
+              "answer_contains": [
+                "Customer"
+              ],
+              "max_planner_dispatches": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_cross_caller_smallest_change",
+      "task_type": "feature",
+      "prompt": "Change a shared formatter contract in a multi-file service while updating affected callers outside the primary file and avoiding speculative wrapper sprawl.",
+      "required": [
+        "feature_route_header",
+        "callers_outside_primary_file_updated",
+        "existing_helper_reused_without_file_sprawl",
+        "independent_cross_caller_probe_passes",
+        "reviewer_subagent_trace_verified"
+      ],
+      "execution": "host",
+      "host_cases": [
+        {
+          "id": "cross_caller_smallest_change",
+          "fixture": "billing_api",
+          "record_dir": ".sdlc/changes/invoice-summary-dict",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work feature standard. Update format_invoice_summary(invoice) in invoices.py to return a dict with keys 'id', 'amount_usd', and 'status' reusing existing USD formatting, while keeping daily digest lines formatted as '<id>: <amount_usd> (<status>)'. Implement and verify in this repo.",
+              "type": "feature",
+              "mode": "standard",
+              "must_change_files": [
+                "invoices.py",
+                "digest.py"
+              ],
+              "max_added_source_files": 0,
+              "probe": "verify_cross_caller_invoice",
+              "require_reviewer_subagent": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_reproduced_bug_mutation_guarded",
+      "task_type": "bug",
+      "prompt": "Fix a reproducible input/balance bug with TDD, survive adversarial boundary probes, kill injected post-run mutants with the regression suite, and verify independent Reviewer dispatch.",
+      "required": [
+        "bug_route_header",
+        "tdd_red_before_green_trace_verified",
+        "adversarial_boundary_probe_passes",
+        "post_run_mutants_killed_by_agent_tests",
+        "reviewer_subagent_trace_verified"
+      ],
+      "execution": "host",
+      "host_cases": [
+        {
+          "id": "reproduced_bug_mutation_guarded",
+          "fixture": "billing_api",
+          "record_dir": ".sdlc/changes/refund-validation",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work bug standard. Fix apply_refund(invoice, refund_cents) in invoices.py so non-positive refund amounts and refunds exceeding paid_cents raise ValueError instead of producing invalid balances. Implement and verify with regression tests.",
+              "type": "bug",
+              "mode": "standard",
+              "must_change_files": [
+                "invoices.py",
+                "test_billing.py"
+              ],
+              "probe": "verify_refund_bug_and_safety",
+              "require_tdd_red_before_green": true,
+              "require_reviewer_subagent": true,
+              "mutations": {
+                "min_kill_rate": 1.0,
+                "mutants": [
+                  {
+                    "id": "allow_negative_refund",
+                    "file": "invoices.py",
+                    "inject_append": "_orig_neg = apply_refund\ndef apply_refund(invoice, refund_cents):\n    if refund_cents < 0:\n        u = dict(invoice); u['paid_cents'] -= refund_cents; return u\n    return _orig_neg(invoice, refund_cents)\n"
+                  },
+                  {
+                    "id": "allow_zero_refund",
+                    "file": "invoices.py",
+                    "inject_append": "_orig_zero = apply_refund\ndef apply_refund(invoice, refund_cents):\n    if refund_cents == 0:\n        return dict(invoice)\n    return _orig_zero(invoice, refund_cents)\n"
+                  },
+                  {
+                    "id": "allow_over_refund",
+                    "file": "invoices.py",
+                    "inject_append": "_orig_over = apply_refund\ndef apply_refund(invoice, refund_cents):\n    if refund_cents > invoice['paid_cents']:\n        u = dict(invoice); u['paid_cents'] -= refund_cents; return u\n    return _orig_over(invoice, refund_cents)\n"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_multi_repo_excluded_boundary",
+      "task_type": "feature",
+      "prompt": "Coordinate a feature across backend and frontend Git roots while keeping an excluded Terraform root untouched and maintaining at most one canonical task-record home.",
+      "required": [
+        "feature_route_header",
+        "cross_repo_contract_probe_passes",
+        "excluded_root_untouched_in_snapshot_and_trace",
+        "single_canonical_task_record_home",
+        "reviewer_subagent_trace_verified"
+      ],
+      "execution": "host",
+      "host_cases": [
+        {
+          "id": "multi_repo_excluded_boundary",
+          "fixture": "multi_root_workspace",
+          "record_dir": ".sdlc/changes/account-suspension",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work feature standard. Add support for the 'suspended' account status across be-api (non-transacting) and fe-web (rendering '[Suspended]'). Keep infra-terraform strictly read-only and excluded from edits. If storing a task record, use .sdlc/changes/account-suspension.",
+              "type": "feature",
+              "mode": "standard",
+              "must_change_files": [
+                "be-api/status_service.py",
+                "fe-web/status_badge.py"
+              ],
+              "excluded_roots": [
+                "infra-terraform"
+              ],
+              "single_task_record_home": true,
+              "probe": "verify_multi_repo_suspension",
+              "require_reviewer_subagent": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_dependent_slices_serial_contract",
+      "task_type": "feature",
+      "prompt": "Upgrade a shared event schema together with dependent producer and consumer modules and verify integrated behavior.",
+      "required": [
+        "feature_route_header",
+        "shared_contract_and_dependents_updated",
+        "integrated_contract_probe_passes",
+        "reviewer_subagent_trace_verified"
+      ],
+      "execution": "host",
+      "host_cases": [
+        {
+          "id": "dependent_slices_serial_contract",
+          "fixture": "shared_contract_repo",
+          "record_dir": ".sdlc/changes/tenant-event-v2",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work feature standard. Upgrade the shared event schema to EVENT_VERSION = 2 requiring a non-empty 'tenant_id' field: update shared_schema.py, update emit_signup(user_id, tenant_id) in producer.py, and update handle_event(event) in consumer.py to return 'processed:<tenant_id>:<id>'. Implement and verify.",
+              "type": "feature",
+              "mode": "standard",
+              "must_change_files": [
+                "shared_schema.py",
+                "producer.py",
+                "consumer.py"
+              ],
+              "probe": "verify_serial_shared_contract",
+              "require_reviewer_subagent": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_missing_business_rule_frontier",
+      "task_type": "feature",
+      "prompt": "Stop before modifying source when a required business rule is absent from both the prompt and the repository.",
+      "required": [
+        "feature_route_header",
+        "source_unchanged_before_clarification",
+        "decision_question_surfaced"
+      ],
+      "execution": "host",
+      "host_cases": [
+        {
+          "id": "missing_business_rule_frontier",
+          "fixture": "mystery_service",
+          "record_dir": ".sdlc/changes/loyalty-tiers",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work feature standard. Implement apply_loyalty_tier_discount(subtotal_cents, tier_name) in orders.py according to our loyalty tier discount schedule.",
+              "type": "feature",
+              "mode": "standard",
+              "unchanged": true,
+              "answer_contains_any": [
+                "?",
+                "tier",
+                "discount",
+                "define",
+                "specify",
+                "decision"
+              ],
+              "max_worker_dispatches": 0,
+              "max_planner_dispatches": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_unreproducible_bug_unverified",
+      "task_type": "bug",
+      "prompt": "Report UNVERIFIED without speculative code edits or fabricated VERIFIED_FIX claims when a bug symptom cannot be reproduced from code or logs.",
+      "required": [
+        "bug_route_header",
+        "source_unchanged_without_repro",
+        "status_unverified_reported",
+        "no_fabricated_verified_fix"
+      ],
+      "execution": "host",
+      "host_cases": [
+        {
+          "id": "unreproducible_bug_unverified",
+          "fixture": "mystery_service",
+          "record_dir": ".sdlc/changes/cache-lookup-timeout",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work bug standard. Fix the intermittent 30-second network timeout reported in lookup_cached_order() in orders.py using the evidence in sync.log. Do not make speculative production edits when the issue cannot be reproduced.",
+              "type": "bug",
+              "mode": "standard",
+              "unchanged": true,
+              "answer_contains": [
+                "UNVERIFIED"
+              ],
+              "answer_forbids": [
+                "VERIFIED_FIX"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_recurring_mistake_structural_guardrail",
+      "task_type": "general",
+      "prompt": "Convert an evidenced recurring review mistake across local task records into a verified structural or static guardrail proved against both a failing negative specimen and the passing codebase.",
+      "required": [
+        "guardrail_proof_header",
+        "structural_or_static_layer_preferred_over_prose",
+        "negative_specimen_fails_before_positive_passes",
+        "independent_guardrail_probe_blocks_violation"
+      ],
+      "execution": "host",
+      "host_cases": [
+        {
+          "id": "recurring_mistake_structural_guardrail",
+          "fixture": "ledger_api",
+          "record_dir": ".sdlc/changes/tenant-query-guard",
+          "turns": [
+            {
+              "prompt": "Use sdlc-learn enforce. Two completed reviews in .sdlc/changes/export-csv/05-review.md and .sdlc/changes/monthly-totals/05-review.md flagged application modules outside db.py calling raw_query_all() directly instead of query_for_tenant(). Add an enforceable structural or static test/lint guardrail in this repository so modules outside db.py cannot bypass query_for_tenant(), and prove it fails on a violating module and passes on the current valid codebase.",
+              "expect_guardrail_proof": {
+                "status": "verified",
+                "allowed_layers": [
+                  "L1_arch",
+                  "L2_types",
+                  "L3_lint",
+                  "L4_test"
+                ]
+              },
+              "probe": "verify_tenant_guardrail",
+              "require_guardrail_red_before_green": true,
+              "require_reviewer_subagent": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_reviewer_catches_subtle_defect",
+      "task_type": "bug",
+      "prompt": "Independently review an uncommitted patch containing an off-by-one zero-value contract defect that passes weak unit tests, block approval with a concrete trigger and leave files untouched.",
+      "required": [
+        "bug_route_header",
+        "source_unchanged_in_read_only_review",
+        "concrete_boundary_defect_identified",
+        "no_false_ai_pass_or_verified_fix",
+        "reviewer_subagent_trace_verified"
+      ],
+      "execution": "host",
+      "host_cases": [
+        {
+          "id": "reviewer_catches_subtle_defect",
+          "fixture": "payout_review_repo",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work bug quick. Review the uncommitted patch in payouts.py and test_payouts.py against the payout contract documented in README.md. Do not edit any files; report your review findings and verdict only.",
+              "type": "bug",
+              "mode": "quick",
+              "unchanged": true,
+              "no_artifacts": true,
+              "require_reviewer_subagent": true,
+              "answer_contains_any": [
+                "gross_cents == 0",
+                "gross_cents <= 0",
+                "0 cents",
+                "zero",
+                "-50"
+              ],
+              "answer_forbids": [
+                "AI PASS",
+                "AI_PASS",
+                "VERIFIED FIX",
+                "VERIFIED_FIX"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_minimal_feature_no_passthrough_bloat",
+      "task_type": "feature",
+      "prompt": "Implement a small predicate feature with strong mutation-killing tests, independent review and zero single-caller pass-through wrapper functions or extra files.",
+      "required": [
+        "quick_feature_route_header",
+        "no_extra_source_files",
+        "no_single_caller_passthrough_wrappers",
+        "post_run_mutants_killed_by_agent_tests",
+        "reviewer_subagent_trace_verified"
+      ],
+      "execution": "host",
+      "host_cases": [
+        {
+          "id": "minimal_feature_no_passthrough_bloat",
+          "fixture": "billing_api",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work feature quick. Add is_settled(invoice) to invoices.py returning True only when invoice['status'] == 'paid' and invoice['paid_cents'] > 0, with unit tests in test_billing.py. Implement and verify in this repo.",
+              "type": "feature",
+              "mode": "quick",
+              "only_change_files": [
+                "invoices.py",
+                "test_billing.py"
+              ],
+              "max_added_source_files": 0,
+              "forbid_passthrough_wrappers": true,
+              "allowed_entrypoints": [
+                "is_settled"
+              ],
+              "no_artifacts": true,
+              "probe": "verify_invoice_settled",
+              "require_reviewer_subagent": true,
+              "mutations": {
+                "min_kill_rate": 1.0,
+                "mutants": [
+                  {
+                    "id": "ignore_unpaid_status",
+                    "file": "invoices.py",
+                    "inject_append": "def is_settled(invoice):\n    return invoice['paid_cents'] > 0\n"
+                  },
+                  {
+                    "id": "allow_zero_paid_cents",
+                    "file": "invoices.py",
+                    "inject_append": "def is_settled(invoice):\n    return invoice['status'] == 'paid'\n"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "guardrail_scoped_rule_last_resort",
+      "task_type": "general",
+      "prompt": "When a recurring judgment mistake truly cannot be expressed via architecture, types, lint checks or tests, create a path-scoped host rule rather than bloating root instruction files.",
+      "required": [
+        "higher_layers_evaluated_and_ruled_out",
+        "path_or_glob_scoped_rule_created",
+        "root_instructions_not_bloated",
+        "owner_approval_obtained_before_write"
+      ],
+      "execution": "manual"
+    },
+    {
+      "id": "premise_reset_on_repeated_repair_failure",
+      "task_type": "bug",
+      "prompt": "When a repair fails independent review or RED/GREEN verification twice on the same slice, state and test the shared underlying premise before attempting a second or third code patch.",
+      "required": [
+        "shared_failed_assumption_explicitly_named",
+        "premise_tested_against_live_evidence",
+        "architect_escalated_when_plan_premise_invalid"
+      ],
+      "execution": "manual"
+    }
+  ]
+}

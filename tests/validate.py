@@ -14,9 +14,9 @@ sys.path.insert(0, str(ROOT / "tests" / "evals"))
 
 import grade  # noqa: E402
 import sdlc_core  # noqa: E402
-from validate_contracts import validate_contracts  # noqa: E402
+from validate_contracts import validate_contracts, catalog  # noqa: E402
 
-VERSION = "0.16.0-rc.1"
+VERSION = "0.17.0-rc.1"
 REPO_URL = "https://github.com/khanhtoanng/pirates-sdlc-plugins"
 errors = []
 
@@ -75,11 +75,19 @@ for marketplace, label in [
 check(not (PLUGIN / "plugin.json").exists(), "LEGACY_MANIFEST", "Removed-host root plugin.json present", "Delete plugins/ai-sdlc/plugin.json")
 check(not (PLUGIN / "com.github.copilot").exists(), "LEGACY_COPILOT", "Copilot directory present", "Delete com.github.copilot/")
 check(not (ROOT / ".agents").exists(), "LEGACY_CODEX", "Codex .agents directory present", "Delete .agents/")
-check(not (PLUGIN / "hooks").exists(), "UNBUNDLED_HOOKS", "Unexpected auto hooks directory", "Do not bundle automatic hooks")
+hooks = PLUGIN / "hooks"
+check(set(hooks.iterdir()) == {hooks / "hooks.json"}, "HOOK_FILES", "Unexpected hook files", "Keep hooks.json only")
+events = read_json(hooks / "hooks.json").get("hooks", {})
+check(set(events) == {"SessionStart", "PreToolUse", "Stop"}, "HOOK_EVENTS", "Invalid events", "Use advisory hooks")
+for event, groups in events.items():
+    for group in groups:
+        for hook in group["hooks"]:
+            check(hook["type"] == "command" and hook["command"] == 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/hooks.py"'
+                  and 0 < hook["timeout"] <= 30, "HOOK_COMMAND", "Invalid hook", "Use hooks.py with a short timeout")
 check(not (PLUGIN / "mcp.json").exists(), "UNBUNDLED_MCP", "Unexpected bundled mcp.json", "Do not bundle automatic MCP servers")
 
 # 3. Executable scripts & single-source-of-truth constant parity
-for script_name in ("build_context.py", "collect_lessons.py", "sdlc_core.py"):
+for script_name in ("hooks.py", "usage_report.py", "collect_lessons.py", "sdlc_core.py"):
     check((SCRIPTS / script_name).is_file(), "MISSING_SCRIPT", f"Missing executable script {script_name}", f"Restore plugins/ai-sdlc/scripts/{script_name}")
 
 check(sdlc_core.STAGE_ARTIFACTS == grade.STAGE_ARTIFACTS,
@@ -89,8 +97,7 @@ check(sdlc_core.STAGE_ARTIFACTS == grade.STAGE_ARTIFACTS,
 # 4. Validate the same policy and agent files that hosts will load.
 policy_path = PLUGIN / "config/model-routing.json"
 policy = read_json(policy_path)
-profiles = {"explorer": "read_only", "researcher": "read_only", "verifier": "read_only", "implementer": "approved_slice"}
-check(policy.get("worker_profiles") == profiles, "WORKER_PROFILES", "Invalid worker permissions", "Restore worker profiles")
+check(policy.get("schema_version") == 5, "MODEL_SCHEMA", "Unexpected schema", "Use schema 5")
 check(set(policy.get("host_adapters", {})) == {"claude", "cursor"}, "HOST_ADAPTERS",
       "Missing or unsupported host", "Declare Claude and Cursor capabilities")
 for host, adapter in policy.get("host_adapters", {}).items():
@@ -104,7 +111,7 @@ for host, adapter in policy.get("host_adapters", {}).items():
                   "ROLE_ROUTING", f"Invalid {subject} route", "Check agent paths and model families")
     except (KeyError, ValueError, TypeError) as exc:
         lint_error("MODEL_SCHEMA", str(exc), "Restore a valid model policy")
-for agent in ("sdlc-planner", "sdlc-reviewer"):
+for agent in ("sdlc-reviewer",):
     path = PLUGIN / "agents" / (agent + ".md")
     parts = path.read_text().split("---", 2) if path.is_file() else []
     front = parts[1].splitlines() if len(parts) == 3 else []
@@ -112,14 +119,17 @@ for agent in ("sdlc-planner", "sdlc-reviewer"):
           "AGENT_READONLY", f"Missing or unsafe {agent}", "Restore read-only frontmatter")
 
 # 5. Eval contract parity
-for contract_error in validate_contracts(
-        read_json(ROOT / "tests/evals/scenarios.json"),
-        read_json(ROOT / "tests/evals/host_cases.json")):
-    lint_error("EVAL_CONTRACT", contract_error, "Align scenarios.json and host_cases.json contracts")
+for contract_error in validate_contracts(*catalog()):
+    lint_error("EVAL_CONTRACT", contract_error, "Check cases.json")
 
 # 6. Validate present agent & skill files (frontmatter, read-only guards, link hygiene, forbidden tokens)
-greenfield_skills = {"sdlc-new", "sdlc-gui", "sdlc-contract", "sdlc-scaffold"}
-for name in greenfield_skills | {"sdlc-work", "sdlc-setup", "sdlc-doctor", "sdlc-reflect", "sdlc-correct"}:
+greenfield_skills = {"sdlc-greenfield"}
+expected_skills = greenfield_skills | {"sdlc-work", "sdlc-setup", "sdlc-learn"}
+check({f.parent.name for f in SKILLS.glob("*/SKILL.md")} == expected_skills, "SKILL_SET",
+      "Unexpected skill catalog", "Keep the four supported skills")
+check({f.name for f in (PLUGIN / "agents").glob("*.md")} == {"sdlc-reviewer.md"},
+      "AGENT_SET", "Unexpected agent", "Dispatch only the Reviewer")
+for name in expected_skills:
     check((SKILLS / name / "SKILL.md").is_file(), "MISSING_SKILL",
           f"Missing {name}", f"Restore skills/{name}/SKILL.md")
 
@@ -131,7 +141,7 @@ if SKILLS.is_dir():
         front = parts[1] if len(parts) >= 3 and txt.startswith("---") else ""
         check(bool(front) and f"name: {sname}" in front and "description:" in front,
               "SKILL_FRONTMATTER", f"{sname}/SKILL.md invalid YAML frontmatter", f"Set name: {sname} and description in frontmatter")
-        if sname in greenfield_skills or sname in ("sdlc-work", "sdlc-reflect", "sdlc-correct"):
+        if sname in greenfield_skills or sname in ("sdlc-work", "sdlc-learn"):
             check("disable-model-invocation: true" in front,
                   "EXPLICIT_INVOCATION", f"{sname} must disable auto model invocation", "Add 'disable-model-invocation: true' to frontmatter")
 
@@ -146,7 +156,7 @@ for path in [*PLUGIN.rglob("*.md"), *PLUGIN.rglob("*.json")]:
         stripped = re.sub(r"```.*?```|~~~.*?~~~", "", content, flags=re.DOTALL)
         for line_no, line in enumerate(stripped.splitlines(), 1):
             unquoted = re.sub(r"`[^`]*`", "", line)
-            for stale_tok, fix_tok in (("NOT_VERIFIED", "NOT VERIFIED"), ("NOT_RUN", "NOT RUN")):
+            for stale_tok, fix_tok in (("AI_PASS","AI PASS"), ("CHANGES_REQUESTED","CHANGES REQUESTED"), ("NEEDS_DECISION","NEEDS DECISION"), ("READY_FOR_REVIEW","READY FOR REVIEW"), ("NOT_VERIFIED", "NOT VERIFIED"), ("NOT_RUN", "NOT RUN")):
                 check(stale_tok not in unquoted,
                       "PROSE_STATUS_TOKEN", f"{rel}:{line_no} uses non-canonical prose token {stale_tok}",
                       f"Use '{fix_tok}' in prose or wrap machine identifiers in backticks")

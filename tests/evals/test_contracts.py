@@ -12,8 +12,8 @@ HERE = Path(__file__).resolve().parent
 class ContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.scenarios = json.loads((HERE / "scenarios.json").read_text(encoding="utf-8"))
-        cls.host_cases = json.loads((HERE / "host_cases.json").read_text(encoding="utf-8"))
+        from validate_contracts import catalog
+        cls.scenarios, cls.host_cases = catalog()
 
     def test_repository_contract_is_valid(self):
         errors = validate_contracts(self.scenarios, self.host_cases)
