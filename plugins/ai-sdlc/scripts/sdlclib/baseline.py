@@ -64,3 +64,37 @@ def exclusions(root, head, baseline):
     if record.get("head") != head:
         return set()
     return {name for name, value in dirty(root).items() if record["dirty"].get(name) == value}
+
+
+def scoped_roots(home, scope):
+    """Resolve only granted paths. Preserve their original edit boundaries separately."""
+    roots = [home]
+    for item in scope:
+        selected = (home / item).resolve()
+        parent = next((p for p in (selected, *selected.parents) if p.is_dir()), None)
+        try:
+            root = Path(_git_out(parent, ["rev-parse", "--show-toplevel"]).strip()).resolve()
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError(f"BASELINE_ROOT: cannot identify repository for {selected}") from exc
+        if not selected.is_relative_to(root):
+            raise ValueError(f"BASELINE_ROOT: {selected} outside {root}")
+        if root not in roots:
+            roots.append(root)
+    if len({r.name for r in roots}) != len(roots):
+        raise ValueError("BASELINE_ROOT: ambiguous repository names")
+    return roots
+
+
+def verified_roots(home, scope, path, digest):
+    raw = path.read_bytes()
+    if not digest or hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError("BASELINE_STALE: recover original baseline or start a fresh task")
+    data = json.loads(raw)
+    if not isinstance(data, dict) or not all(
+            isinstance(v, dict) and isinstance(v.get("dirty"), dict) and v.get("head") for v in data.values()):
+        raise ValueError("BASELINE_ROOT: malformed capture")
+    roots = scoped_roots(home, scope)
+    expected = set(map(str, roots))
+    if expected != set(data):
+        raise ValueError(f"BASELINE_ROOT: missing {sorted(expected-set(data))}, extra {sorted(set(data)-expected)}")
+    return roots
