@@ -9,5 +9,5 @@
 3. Implement each slice using `practices/smallest-change.md` and `practices/tdd.md` (`RED → GREEN → REFACTOR`), updating all affected callers, tests, fixtures, and exports without adding single-caller pass-through wrappers.
 4. Follow the [repair loop](../rules.md).
 5. Verify every affected root and cross-root behavior. For a committed policy run `quality-run --root <root> --output <dir>` and `quality-verify` with the same arguments. Use temporary output or Extended’s `<task>/evidence/implementation/quality`, adding `/<root-name>` for each additional repository. Cite each `Verification: <task-relative results.json>`.
-6. Without a policy record three consecutive lines, `Command: <exact command>`, `Outcome: PASS` or `Outcome: FAIL`, and `Evidence: <log or trace>`. In multi-root records group them under `## <root-name>`. Record gaps as `NOT RUN: <reason>`. Failures and missing required evidence block a pass.
+6. Without a policy record three consecutive lines, `Command: <exact command>`, `Outcome: PASS` or `Outcome: FAIL`, and `Evidence: evidence/implementation/<nonempty-log>`. In multi-root records group them under `## <root-name>`. Record gaps as `NOT RUN: <reason>`. Failures and missing required evidence block a pass.
 7. Return `READY FOR REVIEW`, `NEEDS DECISION` or `BLOCKED`.

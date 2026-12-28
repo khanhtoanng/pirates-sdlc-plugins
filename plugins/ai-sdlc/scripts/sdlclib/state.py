@@ -22,7 +22,8 @@ from .contracts import (
 )
 from .greenfield import SCAFFOLD_MANIFEST, _inspect_scaffold, _scaffold_files, template_manifest
 from .snapshot import capture_snapshot
-from .lint import _plan_ids, _review_fields, _section, _table, lint_artifact
+from .verification import MANUAL_CHECK, checks
+from .lint import _plan_ids, _review_fields, _table, lint_artifact
 
 def init_task_state(
     root: Path,
@@ -169,7 +170,7 @@ def _check_pins(task_dir: Path, state: dict, names: list[str]) -> list[LintViola
                         roots = _review_roots(task_dir, state)
                         if entry["verified_snapshot"] != capture_snapshot(roots).sha256:
                             raise ValueError("source drift: repeat verification and request a fresh review")
-                if name == "review" and entry.get("snapshot_bound"):
+                if name == "review":
                     _verify_review(task_dir, state)
                 continue
             if isinstance(pinned, dict):
@@ -208,28 +209,10 @@ def _review_roots(task_dir: Path, state: dict) -> list[Path]:
     return roots
 
 
-MANUAL_CHECK = re.compile(r"^Command: (\S[^\n]*)\nOutcome: (PASS|FAIL)\nEvidence: (\S[^\n]*)$", re.M)
-
-
-def _verify_checks(task_dir: Path, state: dict) -> None:
-    roots = _review_roots(task_dir, state)
-    text = (task_dir / state["stages"]["implementation"]["artifact"]).read_text()
-    for root in roots:
-        folder = task_dir / "evidence/implementation/quality"
-        if root != roots[0]:
-            folder /= root.name
-        report = folder / quality.REPORT
-        approved = _template_policy(task_dir, state) if root == roots[0] else None
-        policy = quality.policy(root, approved_sha=approved)
-        if policy or report.exists():
-            quality.verify(root, folder, capture_snapshot([root]), config=policy)
-            ref = report.relative_to(task_dir).as_posix()
-            if f"Verification: {ref}" not in text.splitlines():
-                raise ValueError(f"IMPL_VERIFICATION: cite Verification: {ref}")
-        elif len(roots) > 1:
-            section = _section(text, root.name)
-            if not MANUAL_CHECK.search(section) and not re.search(r"^NOT RUN: \S", section, re.M):
-                raise ValueError(f"QUALITY_MISSING: add manual evidence under ## {root.name}")
+def _verify_checks(task_dir: Path, state: dict, *, final=False) -> str:
+    text = (task_dir / state["stages"]["implementation"]["artifact"]).read_text(encoding="utf8")
+    return checks(task_dir, _review_roots(task_dir, state), text,
+                  bootstrap=_template_policy(task_dir, state), final=final)
 
 
 def _verify_review(task_dir: Path, state: dict) -> None:
@@ -238,13 +221,7 @@ def _verify_review(task_dir: Path, state: dict) -> None:
     roots = _review_roots(task_dir, state)
     if len(snapshots) != 1 or snapshots[0] != capture_snapshot(roots).sha256:
         raise ValueError("REVIEW_GATE: verify and request a fresh review of the current snapshot")
-    implementation = (task_dir / state["stages"]["implementation"]["artifact"]).read_text()
-    for root in roots:
-        evidence = _section(implementation, root.name) if len(roots) > 1 else implementation
-        if not quality.policy(root, approved_sha=_template_policy(task_dir, state) if root == roots[0] else None):
-            outcomes = [m[2] for m in MANUAL_CHECK.finditer(evidence)]
-            if not outcomes or "FAIL" in outcomes:
-                raise ValueError(f"REVIEW_GATE: unresolved verification gap in {root.name}")
+    _verify_checks(task_dir, state, final=True)
 
 
 def _verify_scaffold(task_dir: Path, state: dict) -> None:

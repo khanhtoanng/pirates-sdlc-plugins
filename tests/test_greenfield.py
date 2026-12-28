@@ -296,7 +296,10 @@ class GreenfieldTests(unittest.TestCase):
         self.start()
         self.submit("spec")
         self.approve("spec")
-        for stage, text in (("plan", PLAN), ("implementation", "Command: python -m unittest\nOutcome: PASS\nEvidence: trace-1"),
+        log = self.task / "evidence/implementation/tests.log"
+        log.parent.mkdir(parents=True)
+        log.write_text("ok")
+        for stage, text in (("plan", PLAN), ("implementation", "Command: python -m unittest\nOutcome: PASS\nEvidence: evidence/implementation/tests.log"),
                             ("review", "INDEPENDENCE: VERIFIED\nVerdict: AI PASS\nSnapshot: " +
                              core.capture_snapshot([self.root]).sha256)):
             core.transition_stage(self.task, stage, "in_progress")

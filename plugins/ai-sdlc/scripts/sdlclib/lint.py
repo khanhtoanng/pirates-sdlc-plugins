@@ -57,7 +57,7 @@ def lint_artifact(path: Path, kind: str) -> list[LintViolation]:
 
 
 def lint_part(path, kind, text):
-    from .state import MANUAL_CHECK
+    from .verification import MANUAL_CHECK
     violations: list[LintViolation] = []
     lower = text.lower()
 

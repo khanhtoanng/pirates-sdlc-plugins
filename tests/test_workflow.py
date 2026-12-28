@@ -237,7 +237,10 @@ class WorkflowTests(unittest.TestCase):
         core.transition_stage(self.task, "implementation", "in_progress")
         self.implementation.write_text("Command: python -m unittest\nOutcome: PASS")
         self.assertTrue(core.lint_artifact(self.implementation, "implementation"))
-        self.implementation.write_text(self.implementation.read_text() + "\nEvidence: trace-2")
+        self.implementation.write_text(self.implementation.read_text() + "\nEvidence: evidence/implementation/tests.log")
+        log = self.task / "evidence/implementation/tests.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("ok")
         self.approve("implementation")
         core.transition_stage(self.task, "review", "in_progress")
         review = self.task / "03-review.md"
@@ -248,6 +251,22 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fresh review"):
             core.transition_stage(self.task, "review", "approved", response_ref="approve")
 
+    def test_mixed_manual_evidence_cannot_close(self):
+        _git_init(self.root)
+        self.approve("diagnosis_plan")
+        core.transition_stage(self.task, "implementation", "in_progress")
+        log = self.task / "evidence/implementation/tests.log"
+        log.parent.mkdir(parents=True)
+        log.write_text("ok")
+        self.implementation.write_text("Command: test\nOutcome: PASS\nEvidence: evidence/implementation/tests.log"
+                                       "\nNOT RUN: integration unavailable")
+        self.approve("implementation")
+        core.transition_stage(self.task, "review", "in_progress")
+        (self.task / "03-review.md").write_text("INDEPENDENCE: VERIFIED\nVerdict: AI PASS\nSnapshot: " +
+                                                 core.capture_snapshot([self.root]).sha256)
+        with self.assertRaisesRegex(ValueError, "QUALITY_INCONCLUSIVE"):
+            core.transition_stage(self.task, "review", "approved")
+
     def test_independent_pass_closes_review(self):
         (self.root / "app.py").write_text("x = 1")
         _git_init(self.root)
@@ -255,7 +274,10 @@ class WorkflowTests(unittest.TestCase):
         core.transition_stage(self.task, "implementation", "in_progress")
         self.implementation.write_text("Command: python -m unittest\nOutcome: PASS")
         self.assertTrue(core.lint_artifact(self.implementation, "implementation"))
-        self.implementation.write_text(self.implementation.read_text() + "\nEvidence: trace-2")
+        self.implementation.write_text(self.implementation.read_text() + "\nEvidence: evidence/implementation/tests.log")
+        log = self.task / "evidence/implementation/tests.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("ok")
         self.approve("implementation")
         core.transition_stage(self.task, "review", "in_progress")
         review = self.task / "03-review.md"
