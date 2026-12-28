@@ -242,11 +242,11 @@ def selftest_reference_pairs():
         # Review stage: inline fake vs real subagent dispatch
         _write_extended_state(
             root / rec_rel, "feature", "review",
-            ["intent", "spec", "plan", "implementation"],
+            ["intent", "spec", "plan", "implementation"], status="completed",
         )
         review_turn = {
             "type": "feature", "mode": "extended", "stage": "review",
-            "revision": 1, "approved": ["intent", "spec", "plan", "implementation"],
+            "revision": 1, "status": "completed", "approved": ["intent", "spec", "plan", "implementation", "review"],
             "require_reviewer_subagent": True,
         }
         ans = "SDLC_ROUTE: task_type=feature; mode=extended\nReview complete."

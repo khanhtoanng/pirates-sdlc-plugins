@@ -137,6 +137,31 @@ class Standard(unittest.TestCase):
             self.assertEqual(result["action"], "blocked")
             self.assertIn("BASELINE_STALE", result["reason"])
 
+    def test_three_started_repairs_and_retry(self):
+        self.prepared()
+        grants = dict(authority="implement", edit_scope=["."])
+        for n, action in enumerate(("repair", "premise_reset", "premise_reset", "needs_decision")):
+            self.update("--stage", "review", "--verdict", "CHANGES REQUESTED")
+            self.update("--verdict", "CHANGES REQUESTED")
+            result = record.resume(self.path, grants)
+            self.assertEqual((result["action"], result["repair_cycles"]), (action, n))
+            start = ("--stage", "implementation", "--verdict", "PENDING")
+            if n == 3:
+                self.assertIn("REPAIR_CAP_EXCEEDED", self.update(*start, fail=True))
+                break
+            if n:
+                self.assertIn("PREMISE_RESET_REQUIRED", self.update(*start, fail=True))
+                start += ("--premise-reset", "test with concurrent clients")
+            self.update(*start)
+            self.update(*start)
+
+    def test_next_is_spike_decision_handoff(self):
+        self.init("spike")
+        self.fill()
+        self.update("--approval", "not_required", "--approval-ref", "research", "--stage", "next")
+        result = record.resume(self.path, {"authority": "research"})
+        self.assertEqual((result["action"], result["stage"]), ("research", "decision"))
+
     def test_standard_end_to_end(self):
         self.init()
         file = self.git()
