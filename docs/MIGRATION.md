@@ -59,3 +59,7 @@ When resuming a task created before this policy:
 Replace the installed plugin and reload the host. Existing project files are not rewritten automatically. The plugin does not generate project harness files or change host settings by default.
 
 For installation, see [Hosts](HOSTS.md). For the new layout and resume behavior, see [Task records](TASK_RECORDS.md).
+
+## Evidence-bound review
+
+Before upgrading, preserve incomplete task records. Standard records missing a baseline identity need a new task and baseline taken before further edits. Never recapture prior edits as if unrelated. A pending design without submission pins needs a new revision. Existing passes without a trusted dispatch export require a fresh review. Extended tasks can reopen the first affected stage with --bump-revision. Provide nonempty local logs for manual checks, then follow [Host review export](HOSTS.md#independent-review-export). Quick uses temporary files outside the project for this verification.

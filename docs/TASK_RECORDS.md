@@ -23,7 +23,7 @@ For trusted workspace commands use quality-run and quality-verify with --workspa
 Every durable plugin-generated record lives under `.sdlc/changes/<task-id>/` in one selected task-home root:
 
 - **Quick:** chat output only unless the user explicitly asks for a record.
-- **Standard:** optional single `task.md` when work spans sessions or multiple repositories.
+- **Standard:** one `task.md` across sessions, multiple repositories or checkpoint turns.
 - **Extended:** `state.json` + ordered stage artifacts managed and validated by `plugins/ai-sdlc/scripts/sdlc_core.py` (`state-init`, `state-transition`, `state-validate`, `lint-artifact`).
 
 External tickets, PRs, and ADRs remain source references, not alternate state stores. If durable storage is unavailable in Extended mode, the Coordinator stops and reports `HANDOFF: NOT DURABLE`. See [Migration](MIGRATION.md) for pre-0.9.0 records.
