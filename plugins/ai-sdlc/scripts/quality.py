@@ -109,12 +109,16 @@ def verify(root: Path, folder: Path, snapshot, *, config: dict | None = None) ->
             or [r.get("command_id") for r in results] != list(config["required"])):
         raise ValueError("QUALITY_MISSING: expected one result per required command")
     failed = []
+    incomplete = []
     for item in results:
         name = item["command_id"]
         log = folder / f"{name}.log"
         if (type(item.get("exit_code")) is not int or item["exit_code"] != 0
                 or item.get("result_ref") != log.name or log.is_symlink() or not log.is_file()
                 or item.get("sha256") != hashlib.sha256(log.read_bytes()).hexdigest()):
-            failed.append(f"{name} (exit {item.get('exit_code')}, {log.name})")
-    if failed:
-        raise ValueError(f"QUALITY_FAILED: {', '.join(failed)} in {folder}")
+            code = item.get("exit_code")
+            errors = failed if type(code) is int and code else incomplete
+            errors.append(f"{name} (exit {code}, {log.name})")
+    if failed or incomplete:
+        reason = "QUALITY_FAILED" if failed else "QUALITY_INCONCLUSIVE"
+        raise ValueError(f"{reason}: {', '.join(failed + incomplete)} in {folder}")

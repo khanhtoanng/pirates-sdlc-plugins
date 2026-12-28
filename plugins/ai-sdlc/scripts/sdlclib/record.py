@@ -10,12 +10,13 @@ from .contracts import LintViolation, VALID_TASK_TYPES, _validate_task_id, MAX_R
 from .lint import lint_part, _plan_ids, _table
 from .snapshot import capture_snapshot
 from .workflow import next_action
+from .verification import checks
 
 PARTS = {"feature": ["Spec", "Plan", "Implementation"], "bug": ["Diagnosis", "Implementation"],
          "spike": ["Scope", "Research", "Decision", "Next"]}
 DEFAULT = dict(task_id="", task_type="", source="", stage="", status="in_progress", design_revision=1,
                approval="pending", approval_ref="", edit_scope=[], repair_cycles=0, owner_rework=0,
-               baseline="", review_snapshot="", verdict="PENDING", independence="", design_hash="",
+               baseline="", evidence_hash="", review_snapshot="", verdict="PENDING", independence="", design_hash="",
                public_contract=False, open_decision=False)
 STATUSES = ("in_progress", "awaiting_owner", "blocked", "needs_decision", "done")
 
@@ -48,6 +49,7 @@ def parse(text):
     if not match:
         raise ValueError("TASK_FRONTMATTER: start with task-init")
     data = yamlish.load(match[1])
+    data.setdefault("evidence_hash", "")
     if set(data) != set(DEFAULT) or any(type(data[k]) != type(v) for k, v in DEFAULT.items()):
         raise ValueError("TASK_FRONTMATTER: invalid fields or types")
     _validate_task_id(data["task_id"])
@@ -106,6 +108,12 @@ def current(path, d):
     return capture_snapshot(roots, base).sha256
 
 
+def verification_hash(path, d, sections):
+    home = path.resolve().parents[3]
+    roots = [Path(r) for r in json.loads(Path(d["baseline"]).read_bytes())]
+    return checks(path.parent, [home, *(r for r in roots if r != home)], sections.get("Implementation", ""))
+
+
 def gate(path, d, body):
     sections = parts(body)
     spike = d["task_type"] == "spike"
@@ -137,10 +145,8 @@ def gate(path, d, body):
             if not isinstance(data, dict) or not isinstance(data.get(home), dict) or "dirty" not in data[home]:
                 raise ValueError("TASK_BASELINE: missing task home")
     if not spike and (closing or d["verdict"] == "AI PASS"):
-        evidence = sections["Implementation"]
-        if re.search(r"^(?:Outcome: FAIL|NOT RUN:)", evidence, re.M):
-            raise ValueError("TASK_CHECKS: resolve failed or missing verification before passing")
-
+        if verification_hash(path, d, sections) != d["evidence_hash"]:
+            raise ValueError("TASK_STALE: implementation evidence changed, repeat review")
         if (d["stage"] != "review" or d["verdict"] != "AI PASS" or not d["independence"].strip()
                 or d["independence"].strip().upper() in ("UNKNOWN", "NOT VERIFIED", "FALSE")
                 or current(path, d) != d["review_snapshot"]):
@@ -208,6 +214,10 @@ def save(args):
         d["design_hash"] = design(d, parts(body))
         if d["status"] == "awaiting_owner":
             d["status"] = "in_progress"
+    if d["verdict"] not in ("PENDING", "AI PASS") or d["stage"] != "review":
+        d["evidence_hash"] = ""
+    elif not new and not d["evidence_hash"] and old["verdict"] != "AI PASS" and d["baseline"]:
+        d["evidence_hash"] = verification_hash(path, d, parts(body))
     text = "---\n" + yamlish.dump(d) + "\n---\n" + body
     parse(text)
     gate(path, d, body)
@@ -234,7 +244,7 @@ def resume(path, inputs):
     result = dict(stage=d["stage"], repair_cycles=d["repair_cycles"], event={"applied": [kind, "standard"]})
     try:
         gate(path, d, body)
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
         return dict(result, action="blocked", reason=str(exc))
     if d["status"] != "in_progress":
         return dict(result, action={"done": "complete", "awaiting_owner": "await_owner"}.get(d["status"], d["status"]))

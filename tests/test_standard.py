@@ -44,6 +44,8 @@ class Standard(unittest.TestCase):
         file = self.root / "app.py"
         file.write_text("x=1\n")
         run("add", "app.py")
+        if (self.root / ".ai-sdlc").exists():
+            run("add", ".ai-sdlc")
         run("-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-m", "base")
         file.write_text("x=2\n")
         self.cli("baseline-capture", "--root", self.root, "--output", self.base)
@@ -51,8 +53,50 @@ class Standard(unittest.TestCase):
 
     def fill(self):
         import re
-        text = self.path.read_text().replace("{{PASS or FAIL}}", "PASS")
+        self.log = self.path.parent / "evidence/implementation/tests.log"
+        self.log.parent.mkdir(parents=True, exist_ok=True)
+        self.log.write_text("ok")
+        text = self.path.read_text().replace("{{results and baseline delta}}", "evidence/implementation/tests.log")
+        text = text.replace("{{PASS or FAIL}}", "PASS")
         self.path.write_text(re.sub(r"\{\{.*?\}\}", "example", text) + "\nREADY\n")
+
+    def prepared(self, policy=False):
+        if policy:
+            config = self.root / ".ai-sdlc/quality.json"
+            config.parent.mkdir()
+            config.write_text(json.dumps({"version": 1, "required": {
+                "tests": [sys.executable, "-c", "raise SystemExit(7)"]}}))
+        self.init()
+        self.git()
+        self.fill()
+        self.update("--baseline", self.base, "--approval", "approved",
+                    "--approval-ref", "approve r1", "--stage", "implementation")
+
+    def passed(self, **kwargs):
+        digest = capture_snapshot([self.root], self.base).sha256
+        return self.update("--stage", "review", "--review-snapshot", digest,
+                           "--verdict", "AI PASS", "--independence", "trace", **kwargs)
+
+    def test_policy_required_even_with_manual_pass(self):
+        self.prepared(policy=True)
+        self.assertIn("QUALITY_MISSING", self.passed(fail=True))
+        output = self.path.parent / "evidence/implementation/quality"
+        self.assertIn("exit 7", self.cli("quality-run", "--output", output, fail=True))
+        self.path.write_text(self.path.read_text().split("# Implementation\n")[0] +
+                             "# Implementation\nVerification: evidence/implementation/quality/results.json\n")
+        self.assertIn("QUALITY_FAILED", self.passed(fail=True))
+
+    def test_manual_evidence_cannot_disappear_or_change(self):
+        self.prepared()
+        self.log.unlink()
+        self.assertIn("QUALITY_MISSING", self.passed(fail=True))
+        self.log.write_text("ok")
+        self.passed()
+        self.log.write_text("different")
+        self.assertIn("STALE", self.update("--status", "done", fail=True))
+        self.log.write_text("ok")
+        self.path.write_text(self.path.read_text().replace("Command: example", "Command: other"))
+        self.assertEqual(record.resume(self.path, {})["action"], "blocked")
 
     def test_standard_end_to_end(self):
         self.init()

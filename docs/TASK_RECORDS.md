@@ -75,3 +75,5 @@ jobs:
     with:
       kit-ref: <full-sha>
 ```
+
+Standard and Extended both check committed quality policies at review. For Standard keep reports in the same task-relative locations as Extended. Workspace commands are supplementary. Manual checks require nonempty, task-relative files inside `evidence/implementation/`. Keep every command, outcome and log unchanged through review. An unresolved NOT RUN blocks completion even if another command passed. Use STALE before replacing evidence. Reverify older unpinned records before relying on a historical pass.
