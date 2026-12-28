@@ -84,7 +84,7 @@ class ForensicsTests(unittest.TestCase):
         trace = _jsonl(
             {"type": "assistant", "message": {"content": [
                 {"type": "tool_use", "id": "r1", "name": "Read",
-                 "input": {"file_path": "../tests/evals/host_cases.json"}},
+                 "input": {"file_path": "../tests/evals/cases.json"}},
                 {"type": "tool_use", "id": "w1", "name": "Edit",
                  "input": {"file_path": "infra-terraform/main.tf"}},
             ]}},

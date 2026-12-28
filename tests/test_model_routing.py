@@ -34,28 +34,23 @@ class ModelRoutingTests(unittest.TestCase):
     def test_review_is_always_separate(self):
         for host in ("claude", "cursor"):
             for role in ("review", "reviewer"):
-                result = resolve_model_route(CONFIG, role, host, planning_risk="low")
+                result = resolve_model_route(CONFIG, role, host)
                 self.assertEqual((result.agent, result.permission, result.fallback),
                                  ("sdlc-reviewer", "read_only", "blocked"))
 
     def test_worker_permissions_and_inline_roles(self):
-        for role in ("developer", "researcher"):
+        for role in ("developer", "researcher", "plan", "intent", "spec"):
             self.assertEqual(resolve_model_route(CONFIG, role, "claude").dispatch, "inline")
-        for worker in ("explorer", "researcher", "implementer", "verifier"):
-            result = resolve_model_route(CONFIG, worker, "claude", "worker_profile")
-            self.assertEqual(result.permission, "approved_slice" if worker == "implementer" else "read_only")
-            self.assertEqual(result.dispatch, "native_subagent")
 
     def test_policy_controls_model_and_dispatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             policy = Path(tmp) / "test.json"
             data = json.loads(CONFIG.read_bytes())
             data["families"]["deep"] = "trial"
-            data["routine_planning"] = "inline"
             policy.write_text(json.dumps(data))
             self.assertEqual(resolve_model_route(policy, "spec", "claude").dispatch, "inline")
-            deep = resolve_model_route(policy, "spec", "claude", risk="high", reason="shared invariant")
-            self.assertEqual((deep.agent, deep.host_model_id, deep.reason), ("sdlc-planner", "trial", "shared invariant"))
+            deep = resolve_model_route(policy, "review", "claude", risk="high", reason="shared invariant")
+            self.assertEqual((deep.agent, deep.host_model_id, deep.reason), ("sdlc-reviewer", "trial", "shared invariant"))
             cursor = resolve_model_route(policy, "plan", "cursor", risk="high")
             self.assertEqual(cursor.host_model_id, "inherit_parent")
 

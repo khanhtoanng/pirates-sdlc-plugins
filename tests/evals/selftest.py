@@ -47,15 +47,15 @@ def selftest_tree_kill(tree_kill_fn):
 
 
 def selftest_isolation_and_blinding(cases, host_command_fn, isolated_env_fn, plugin_dir):
-    """Verify host CLI isolation flags and zero Hawthorne meta-cues in host_cases.json."""
+    """Verify host CLI isolation flags and zero Hawthorne meta-cues in cases.json."""
     failures = []
     claude_cmd = host_command_fn("claude", plugin_dir, "Use sdlc-work feature quick. Test")
     for flag in ("--setting-sources", "project,local", "--strict-mcp-config"):
         if flag not in claude_cmd:
             failures.append(f"claude host_command missing isolation token {flag!r}")
-    correct_cmd = host_command_fn("claude", plugin_dir, "Use sdlc-correct. Test")
-    if not any(str(tok).startswith("/ai-sdlc:sdlc-correct") for tok in correct_cmd):
-        failures.append("claude host_command must rewrite 'Use sdlc-correct' to '/ai-sdlc:sdlc-correct'")
+    correct_cmd = host_command_fn("claude", plugin_dir, "Use sdlc-learn. Test")
+    if not any(str(tok).startswith("/ai-sdlc:sdlc-learn") for tok in correct_cmd):
+        failures.append("claude host_command must rewrite 'Use sdlc-learn' to '/ai-sdlc:sdlc-learn'")
     env = isolated_env_fn("claude")
     if env.get("CLAUDE_CODE_DISABLE_CLAUDE_MDS") != "1":
         failures.append("isolated_host_env must set CLAUDE_CODE_DISABLE_CLAUDE_MDS=1")

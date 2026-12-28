@@ -1,8 +1,24 @@
+# Migration to 0.17.0-rc.1
+
+| Previous command | Current command |
+|---|---|
+| sdlc-work | sdlc-work |
+| sdlc-doctor | sdlc-setup doctor |
+| sdlc-setup map | sdlc-setup inspect (read live files) |
+| sdlc-reflect / sdlc-correct | sdlc-learn propose / enforce |
+| sdlc-new / sdlc-gui / sdlc-contract / sdlc-scaffold | sdlc-greenfield new / gui / contract / scaffold |
+
+Remove saved references to sdlc-opus-stage and sdlc-planner. Use schema 5 with families.deep and host_adapters. Planning is inline. Only sdlc-reviewer is dispatched.
+
+Keep existing Extended records and verify old digests without --baseline. Free-form task.md files give TASK_FRONTMATTER. Preserve the original and use task-init with a fresh ID, then carry accepted ACs into the new template. See [Standard](../plugins/ai-sdlc/skills/sdlc-work/references/standard.md).
+
+## Earlier migrations
+
 # Migration guide
 
 ## Planning and setup
 
-Replace the installed plugin and policy together. The former Opus and Light stage agents are retired. Resolve roles and stages with `model-route` and use the returned `sdlc-planner` when isolated. Schema 4 stores families and host selection. Legacy `--planning-risk low|high` remains an experimental override. Use `--risk low|high` for normal work. Unknown subjects now fail.
+Replace the installed plugin and policy together. Use --risk low|high for model selection.
 
 The deprecated setup `configure` operation has been removed. Existing workspace YAML stays untouched. Resume at the recorded revision. No task or approval rewrite is required. Recheck the live snapshot before relying on an older review.
 

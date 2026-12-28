@@ -12,10 +12,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python3 -m pip install PyYAML
       - run: python3 -m compileall -q tests plugins/ai-sdlc/scripts
+      - run: python3 -m unittest discover -s tests/evals/research
       - run: python3 tests/validate.py
       - run: python3 -m unittest discover -s tests -p "test_*.py"
       - run: python3 -m unittest discover -s tests/evals -p "test_*.py"
-      - run: python3 tests/evals/score.py --self-test
+      - run: python3 tests/evals/grade.py --self-test
       - run: python3 tests/evals/run.py --selftest
-      - run: python3 tests/evals/blind_judge.py --selftest-offline
+      - run: python3 tests/evals/research/blind_judge.py --selftest-offline

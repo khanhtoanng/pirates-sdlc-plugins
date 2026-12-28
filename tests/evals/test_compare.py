@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 from compare import bootstrap_ratio_ci, build_comparison, pass_pow_k, sign_p
-from hillclimb_log import record_decision
+from research.hillclimb_log import record_decision
 
 
 def result(case, passed, duration, host="claude", scenario_ids=None,

@@ -14,7 +14,8 @@ import sys
 import tempfile
 import time
 
-from study import BASELINE, plugin_digest, prepare_variants, read_metrics, review_case, routing_cases, score_route
+from validate_contracts import catalog
+from research.study import plugin_digest, read_metrics, review_case, routing_cases, score_route
 from fixtures import git_heads, resolve_turn_probes, run_probe, seed_fixture
 from forensics import analyze_trace
 from grade import ARTIFACTS, RECORD, grade, snapshot
@@ -89,12 +90,8 @@ def host_command(host, plugin, prompt, model=None):
         ]
         if plugin:
             command += ['--plugin-dir', str(plugin)]
-            if prompt.startswith('Use sdlc-work'):
-                prompt = '/ai-sdlc:sdlc-work' + prompt[len('Use sdlc-work'):].lstrip('.')
-            elif prompt.startswith('Use sdlc-correct'):
-                prompt = '/ai-sdlc:sdlc-correct' + prompt[len('Use sdlc-correct'):].lstrip('.')
-            elif prompt.startswith('Use sdlc-reflect'):
-                prompt = '/ai-sdlc:sdlc-reflect' + prompt[len('Use sdlc-reflect'):].lstrip('.')
+            import re
+            prompt = re.sub(r"^Use (sdlc-(?:work|learn|setup|greenfield))(?=\s|\.|$)\.?", r"/ai-sdlc:\1", prompt)
         return command + selection + [prompt]
     return [shutil.which('agent') or shutil.which('cursor-agent'), '-p', '--output-format', 'stream-json', *selection, prompt]
 
@@ -270,25 +267,6 @@ def _evaluate_turn_artifacts(
     )
 
     observations = {}
-    if turn.get('planning_risk'):
-        planners = [row for row in forensics_report['subagent_dispatches']
-                    if row['subagent_type'] == 'sdlc-planner']
-        parent = forensics_report['parent_models']
-        dispatch = 'inline' if forensics_report['planner_dispatches'] == 0 else 'native_agent'
-        observed, requested, ref, child = None, None, None, None
-        if dispatch == 'inline' and len(parent) == 1:
-            observed, ref = parent[0], f'turn-{index}.jsonl#parent'
-        elif (forensics_report['planner_dispatches'] == 1 and planners[0]['linked']
-              and planners[0]['readonly']):
-            row = planners[0]
-            observed, requested = row['observed_model'], row['requested_model']
-            ref, child = f"turn-{index}.jsonl#{row['trace_ref']}", row['dispatch_id']
-        outcome = 'not_verified'
-        if observed and observed not in ('unknown', 'mixed', 'inherit_parent') and ref:
-            outcome = 'applied' if dispatch == 'inline' or (requested and model_family(requested) == model_family(observed)) else 'fallback'
-        observations['planning'] = dict(stage=turn['stage'], risk=turn['planning_risk'],
-            reason=turn['prompt'], dispatch=dispatch, dispatch_id=child, requested_family=requested,
-            observed_id=observed, outcome=outcome, trace_ref=ref)
     if 'max_planner_dispatches' in turn:
         count = forensics_report['planner_dispatches']
         if count is None or count > turn['max_planner_dispatches']:
@@ -518,7 +496,7 @@ def rescore_variant_dir(run_dir, pricing=None):
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     old_report = json.loads(report_path.read_text(encoding='utf-8'))
     host = manifest['host']
-    cases_by_id = {c['id']: c for c in json.loads((HERE / 'host_cases.json').read_text(encoding='utf-8'))['cases']}
+    cases_by_id = {c['id']: c for c in catalog()[1]['cases']}
     if pricing is None and manifest.get('pricing_policy'):
         pricing = {'schema_version': 1, **manifest['pricing_policy']}
 
@@ -592,7 +570,7 @@ def rescore_target(target_dir, pricing=None):
 
 
 def run_selftest(quiet=False):
-    cases = json.loads((HERE / 'host_cases.json').read_text(encoding='utf-8'))['cases']
+    cases = catalog()[1]['cases']
     failures = []
     failures += selftest_tree_kill(_tree_kill)
     failures += selftest_isolation_and_blinding(cases, host_command, isolated_host_env, PLUGIN)
@@ -635,7 +613,7 @@ def _parse_variants(args, parser):
 
 def _write_variant_manifest(var_dir, host, host_ver, plugin, selected_cases, args, pricing, interleaved=False):
     manifest = {
-        'schema_version': 2, 'coding_model': args.coding_model, 'study': args.study,
+        'schema_version': 2, 'coding_model': args.coding_model,
         'created_at_utc': datetime.now(timezone.utc).isoformat(),
         'host': host,
         'host_cli_version': host_ver,
@@ -672,7 +650,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--selftest', action='store_true', help='verify scorers, probes, mutations, blinding and tree-kill offline')
     parser.add_argument('--rescore', type=Path, help='recompute deterministic grades and metrics offline from a kept run dir')
-    parser.add_argument('--study', choices=['context', 'planning', 'inline'], help='interleave Session 1 and isolated variants')
     parser.add_argument('--coding-model', help='fixed host model for each arm')
     parser.add_argument('--suite', choices=['workflow', 'routing-dev', 'routing-test'], default='workflow')
     parser.add_argument('--host', choices=['claude', 'cursor'])
@@ -712,33 +689,22 @@ def main():
                 print(f'FAIL [pre-spend selftest]: {item}', file=sys.stderr)
             sys.exit('instruments broken; refusing to spend on host API')
 
-    if args.study:
-        if args.variant or args.no_plugin or not args.coding_model or args.runs < 2:
-            parser.error('--study needs --coding-model and repeated runs, without --variant or --no-plugin')
-        workspace = tempfile.TemporaryDirectory(prefix="plugins-")
-        variants = prepare_variants(Path(workspace.name), args.plugin.resolve(), args.study)
-    else:
-        variants = _parse_variants(args, parser)
+    variants = _parse_variants(args, parser)
     if not host_command(args.host, variants[0][1], '')[0]:
         parser.error('host executable not installed')
 
-    cases = json.loads((HERE / 'host_cases.json').read_text(encoding='utf-8'))['cases']
+    cases = catalog()[1]['cases']
     if args.suite.startswith('routing-'):
         cases = routing_cases(args.suite.split('-')[1])
-    elif args.study:
-        cases.append(review_case())
     ids = {c['id'] for c in cases}
     if args.case and not set(args.case) <= ids:
         parser.error('unknown --case')
     selected_cases = [case for case in cases if not args.case or case['id'] in args.case]
 
     output = args.output.resolve()
-    is_matrix = bool(args.variant or args.study)
-    control = BASELINE if args.study == 'context' else plugin_digest(variants[0][1]) if args.study else None
-    controls = {'baseline': control, 'study': args.study, 'suite': args.suite,
+    is_matrix = bool(args.variant)
+    controls = {'suite': args.suite,
                 'coding_model': args.coding_model,
-                'planning_turns': {c['id']: {str(i): [t['stage'], t['planning_risk']]
-                     for i, t in enumerate(c['turns'], 1) if 'planning_risk' in t} for c in selected_cases},
                 'tasks_sha256': hashlib.sha256(json.dumps(selected_cases, sort_keys=True).encode()).hexdigest(),
                 'fixtures_sha256': hashlib.sha256((HERE / "fixtures.py").read_bytes()).hexdigest()}
     host_ver = host_cli_version(args.host)

@@ -6,8 +6,17 @@ from pathlib import Path
 from fixtures import FIXTURES, PROBE_SCRIPTS
 
 HERE = Path(__file__).resolve().parent
-SCENARIOS = HERE / "scenarios.json"
-HOST_CASES = HERE / "host_cases.json"
+SCENARIOS = HERE / "cases.json"
+
+
+def catalog():
+    data = json.loads(SCENARIOS.read_text(encoding="utf-8"))
+    cases = [dict(case, scenario_ids=[row["id"]]) for row in data["scenarios"]
+             for case in row.get("host_cases", [])]
+    return data, {"schema_version": 1, "cases": cases}
+
+
+
 TASK_TYPES = {"feature", "bug", "spike", "general"}
 EXECUTION_TYPES = {"host", "manual"}
 REQUIRED_TASK_TYPES = {"feature", "bug", "spike"}
@@ -38,19 +47,19 @@ def validate_contracts(scenario_doc, host_doc):
     """Return contract errors; never treat missing coverage as a passing check."""
     errors = []
     if scenario_doc.get("schema_version") != 1:
-        errors.append("scenarios.json: unsupported or missing schema_version")
+        errors.append("cases.json: unsupported or missing schema_version")
     if host_doc.get("schema_version") != 1:
-        errors.append("host_cases.json: unsupported or missing schema_version")
+        errors.append("cases.json: unsupported or missing schema_version")
 
     scenarios = scenario_doc.get("scenarios")
     cases = host_doc.get("cases")
     if not isinstance(scenarios, list):
-        return errors + ["scenarios.json: scenarios must be a list"]
+        return errors + ["cases.json: scenarios must be a list"]
     if not isinstance(cases, list):
-        return errors + ["host_cases.json: cases must be a list"]
+        return errors + ["cases.json: cases must be a list"]
 
-    requests = json.loads((HERE / "routing_requests.json").read_bytes())
-    labels = json.loads((HERE / "routing_labels.json").read_bytes())
+    requests = json.loads((HERE / "research/routing_requests.json").read_bytes())
+    labels = json.loads((HERE / "research/routing_labels.json").read_bytes())
     ids = [r["id"] for r in requests]
     labeled = [key for family in labels for key in family["ids"]]
     if len(set(ids)) != len(ids) or sorted(ids) != sorted(labeled):
@@ -86,11 +95,11 @@ def validate_contracts(scenario_doc, host_doc):
 
     missing_scenarios = sorted(REQUIRED_SCENARIOS - set(scenario_by_id))
     if missing_scenarios:
-        errors.append("scenarios.json: missing required scenarios: " + ", ".join(missing_scenarios))
+        errors.append("cases.json: missing required scenarios: " + ", ".join(missing_scenarios))
     present_task_types = {scenario.get("task_type") for scenario in scenario_by_id.values()}
     missing_task_types = sorted(REQUIRED_TASK_TYPES - present_task_types)
     if missing_task_types:
-        errors.append("scenarios.json: missing task-type coverage: " + ", ".join(missing_task_types))
+        errors.append("cases.json: missing task-type coverage: " + ", ".join(missing_task_types))
 
     case_ids = set()
     referenced = set()
@@ -116,8 +125,6 @@ def validate_contracts(scenario_doc, host_doc):
                 if not isinstance(turn, dict) or not isinstance(turn.get("prompt"), str) or not turn["prompt"].strip():
                     errors.append(f"{case_id or index}: turn {turn_index + 1} has no prompt")
                     continue
-                if turn.get("stage") in {"intent", "spec", "plan", "diagnosis_plan"} and turn.get("planning_risk") not in {"low", "high"}:
-                    errors.append(f"{case_id}: missing planning risk")
                 if case_id == "known_small_feature" and (turn.get("require_reviewer_subagent") is not True
                         or turn.get("max_planner_dispatches") != 0 or turn.get("max_worker_dispatches") != 0):
                     errors.append("known_small_feature requires only independent review")
@@ -154,8 +161,7 @@ def validate_contracts(scenario_doc, host_doc):
 
 
 def main():
-    scenario_doc = json.loads(SCENARIOS.read_text(encoding="utf-8"))
-    host_doc = json.loads(HOST_CASES.read_text(encoding="utf-8"))
+    scenario_doc, host_doc = catalog()
     errors = validate_contracts(scenario_doc, host_doc)
     if errors:
         print("FAIL: eval contracts")

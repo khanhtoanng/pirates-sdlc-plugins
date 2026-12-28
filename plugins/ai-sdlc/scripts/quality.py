@@ -5,13 +5,17 @@ from pathlib import Path
 import re
 import subprocess
 import time
+import sys
 
 POLICY = ".ai-sdlc/quality.json"
 REPORT = "results.json"
 
 
-def policy(root: Path, *, approved_sha: str | None = None) -> dict | None:
+def policy(root: Path, *, approved_sha: str | None = None, workspace: Path | None = None) -> dict | None:
     """Deletion, local overrides and uncommitted policies cannot relax a check."""
+    if workspace:
+        from sdlclib.workspace import commands
+        return validate_policy(commands(root, workspace))
     path = root / POLICY
     tracked = subprocess.run(["git", "ls-tree", "HEAD", "--", POLICY], cwd=root,
                              capture_output=True, text=True)
@@ -30,7 +34,10 @@ def policy(root: Path, *, approved_sha: str | None = None) -> dict | None:
     if not bootstrap and (tracked.returncode or not tracked.stdout
             or subprocess.run(["git", "diff", "--quiet", "HEAD", "--", POLICY], cwd=root).returncode):
         raise ValueError(f"QUALITY_POLICY: restore the reviewed {POLICY} from HEAD")
-    data = json.loads(path.read_bytes())
+    return validate_policy(json.loads(path.read_bytes()))
+
+
+def validate_policy(data):
     if (not isinstance(data, dict) or set(data) != {"version", "required"}
             or type(data["version"]) is not int or data["version"] < 1
             or not isinstance(data["required"], dict) or not data["required"]):
@@ -48,8 +55,8 @@ def identity(policy: dict, snapshot) -> dict:
             "policy_sha256": hashlib.sha256(json.dumps(policy, sort_keys=True).encode()).hexdigest()}
 
 
-def run(root: Path, folder: Path, snapshot, *, approved_sha: str | None = None) -> dict:
-    config = policy(root, approved_sha=approved_sha)
+def run(root: Path, folder: Path, snapshot, *, approved_sha: str | None = None, workspace: Path | None = None) -> dict:
+    config = policy(root, approved_sha=approved_sha, workspace=workspace)
     if not config:
         raise ValueError(f"QUALITY_POLICY: no committed {POLICY}")
     if any(p.is_symlink() for p in (folder, *folder.parents)):
@@ -65,7 +72,8 @@ def run(root: Path, folder: Path, snapshot, *, approved_sha: str | None = None) 
         start = time.monotonic()
         with log.open("xb") as stream:
             try:
-                code = subprocess.run(argv, cwd=root, stdout=stream, stderr=subprocess.STDOUT,
+                command = [sys.executable, *argv[1:]] if sys.platform == "win32" and argv[0] == "python3" else argv
+                code = subprocess.run(command, cwd=root, stdout=stream, stderr=subprocess.STDOUT,
                                       stdin=subprocess.DEVNULL, timeout=600).returncode
             except (OSError, subprocess.TimeoutExpired) as exc:
                 stream.write(str(exc).encode())

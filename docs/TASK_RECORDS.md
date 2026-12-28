@@ -1,3 +1,21 @@
+# Standard task records
+
+Use the [Standard loop](../plugins/ai-sdlc/skills/sdlc-work/references/standard.md). Run from the workspace root with the installed sdlc_core.py path.
+
+    python sdlc_core.py task-init --task-id demo --task-type feature --edit-scope . --source jira:DEMO-1
+    python sdlc_core.py baseline-capture --root . --output .sdlc/changes/demo/baseline.json
+    python sdlc_core.py task-update --task-file .sdlc/changes/demo/task.md --baseline .sdlc/changes/demo/baseline.json
+    python sdlc_core.py next-action --task-file .sdlc/changes/demo/task.md --authority implement --edit-scope .
+
+Fill the body and update state through the CLI. Repeat --root per repository. Use matching root arguments for snapshot-capture and snapshot-verify. Use --baseline for both. Baselines are local to their recorded absolute roots.
+
+For trusted workspace commands use quality-run and quality-verify with --workspace and --output. Install PyYAML for this optional operation. The default remains the committed quality policy. Example .ai-sdlc/workspace.yaml follows.
+
+    roots:
+      - path: .
+        tests: [python, -m, unittest]
+        lint: [ruff, check, .]
+
 # Task records
 
 **Purpose:** explain where durable SDLC records live and how `state.json` and stage artifacts work.
