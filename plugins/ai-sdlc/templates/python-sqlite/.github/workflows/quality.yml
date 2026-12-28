@@ -4,6 +4,6 @@ permissions:
   contents: read
 jobs:
   checks:
-    uses: khanhtoanng/pirates-sdlc-plugins/.github/workflows/project-quality.yml@f7037df15be5b9975c38dc48b0345dbf4b09f970
+    uses: khanhtoanng/pirates-sdlc-plugins/.github/workflows/project-quality.yml@dbe6eb3100ffd214ab202f74481f1f5ab205c6a2
     with:
-      kit-ref: f7037df15be5b9975c38dc48b0345dbf4b09f970
+      kit-ref: dbe6eb3100ffd214ab202f74481f1f5ab205c6a2
