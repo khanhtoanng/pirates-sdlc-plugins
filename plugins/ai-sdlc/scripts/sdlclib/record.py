@@ -6,6 +6,7 @@ import re
 import tempfile
 
 from . import yamlish
+from .baseline import verified_roots
 from .contracts import LintViolation, VALID_TASK_TYPES, _validate_task_id, MAX_REPAIR_CYCLES
 from .lint import lint_part, _plan_ids, _table
 from .snapshot import capture_snapshot
@@ -16,7 +17,8 @@ PARTS = {"feature": ["Spec", "Plan", "Implementation"], "bug": ["Diagnosis", "Im
          "spike": ["Scope", "Research", "Decision", "Next"]}
 DEFAULT = dict(task_id="", task_type="", source="", stage="", status="in_progress", design_revision=1,
                approval="pending", approval_ref="", edit_scope=[], repair_cycles=0, owner_rework=0,
-               baseline="", evidence_hash="", review_snapshot="", verdict="PENDING", independence="", design_hash="",
+               baseline="", baseline_hash="", submitted_revision=0, submitted_design_hash="",
+               evidence_hash="", review_snapshot="", verdict="PENDING", independence="", design_hash="",
                public_contract=False, open_decision=False)
 STATUSES = ("in_progress", "awaiting_owner", "blocked", "needs_decision", "done")
 
@@ -49,7 +51,8 @@ def parse(text):
     if not match:
         raise ValueError("TASK_FRONTMATTER: start with task-init")
     data = yamlish.load(match[1])
-    data.setdefault("evidence_hash", "")
+    for key in ("evidence_hash", "baseline_hash", "submitted_revision", "submitted_design_hash"):
+        data.setdefault(key, DEFAULT[key])
     if set(data) != set(DEFAULT) or any(type(data[k]) != type(v) for k, v in DEFAULT.items()):
         raise ValueError("TASK_FRONTMATTER: invalid fields or types")
     _validate_task_id(data["task_id"])
@@ -97,25 +100,45 @@ def check_parts(path, d, sections, full):
     return errors
 
 
+def task_roots(path, d):
+    return verified_roots(path.resolve().parents[3], d["edit_scope"], path.parent / d["baseline"], d["baseline_hash"])
+
+
 def current(path, d):
-    base = path.parent / d["baseline"]
-    data = json.loads(base.read_bytes())
-    if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
-        raise ValueError("BASELINE_ROOT: invalid data")
-    roots = [Path(r) for r in data]
-    if not roots or path.resolve().parents[3] not in roots:
-        raise ValueError("BASELINE_ROOT: include task home")
-    return capture_snapshot(roots, base).sha256
+    return capture_snapshot(task_roots(path, d), path.parent / d["baseline"]).sha256
 
 
 def verification_hash(path, d, sections):
-    home = path.resolve().parents[3]
-    roots = [Path(r) for r in json.loads(Path(d["baseline"]).read_bytes())]
-    return checks(path.parent, [home, *(r for r in roots if r != home)], sections.get("Implementation", ""))
+    return checks(path.parent, task_roots(path, d), sections.get("Implementation", ""))
+
+
+def check_submission(d, sections):
+    if d["submitted_revision"] != d["design_revision"] or d["submitted_design_hash"] != design(d, sections):
+        raise ValueError("TASK_SUBMISSION: design changed, bump revision and resubmit")
+
+
+def accept_submission(old, d, sections):
+    check_submission(old, sections)
+    revisions = re.findall(r"\br(\d+)\b", d["approval_ref"], re.I)
+    if any(int(value) != d["design_revision"] for value in revisions):
+        raise ValueError("TASK_SUBMISSION: owner response references another revision")
+    if d["approval"] != "approved" or design(dict(d, open_decision=old["open_decision"]), sections) != old["submitted_design_hash"]:
+        raise ValueError("TASK_SUBMISSION: approve the submitted design or bump revision")
+    if old["open_decision"]:
+        decisions = sections.get("Spec", sections.get("Diagnosis", sections.get("Scope", "")))
+        choices = re.findall(r"^(D[0-9]+)=([A-Za-z0-9_-]+): .+$", decisions, re.M)
+        selected = re.findall(r"\b(D[0-9]+)=([A-Za-z0-9_-]+)\b", d["approval_ref"])
+        if (not choices or d["open_decision"] or not set(selected) <= set(choices)
+                or len(selected) != len(dict(selected)) or set(dict(selected)) != set(dict(choices))):
+            raise ValueError("TASK_SUBMISSION: resolve each listed choice exactly once")
 
 
 def gate(path, d, body):
     sections = parts(body)
+    if d["baseline"]:
+        task_roots(path, d)
+    if d["status"] == "awaiting_owner":
+        check_submission(d, sections)
     spike = d["task_type"] == "spike"
     approved = d["approval"] != "pending"
     closing = d["status"] == "done"
@@ -139,11 +162,6 @@ def gate(path, d, body):
             raise ValueError("TASK_APPROVAL: settle design and scope first")
         if not spike and not (d["baseline"] and (path.parent / d["baseline"]).is_file()):
             raise ValueError("TASK_BASELINE: capture before editing")
-        if not spike:
-            data = json.loads((path.parent / d["baseline"]).read_bytes())
-            home = str(path.resolve().parents[3])
-            if not isinstance(data, dict) or not isinstance(data.get(home), dict) or "dirty" not in data[home]:
-                raise ValueError("TASK_BASELINE: missing task home")
     if not spike and (closing or d["verdict"] == "AI PASS"):
         if verification_hash(path, d, sections) != d["evidence_hash"]:
             raise ValueError("TASK_STALE: implementation evidence changed, repeat review")
@@ -185,6 +203,9 @@ def save(args):
             raise ValueError("TASK_PATH: unexpected record location")
         old = d.copy()
         if args.bump_revision:
+            if args.approval in ("approved", "not_required"):
+                raise ValueError("TASK_SUBMISSION: submit the new revision before approval")
+            d.update(submitted_revision=0, submitted_design_hash="")
             d.update(design_revision=d["design_revision"]+1, approval="pending", approval_ref="",
                      stage=PARTS[d["task_type"]][0].lower(), status="in_progress", design_hash="")
         for key in ("public_contract", "open_decision"):
@@ -208,6 +229,17 @@ def save(args):
         if d["baseline"] or not args.baseline.is_file():
             raise ValueError("TASK_BASELINE: expected first capture")
         d["baseline"] = str(args.baseline.resolve())
+        d["baseline_hash"] = hashlib.sha256(args.baseline.read_bytes()).hexdigest()
+    if not new and old["status"] == "awaiting_owner" and not args.bump_revision:
+        if args.approval:
+            accept_submission(old, d, parts(body))
+        else:
+            check_submission(d, parts(body))
+            if d["status"] != "awaiting_owner":
+                raise ValueError("TASK_SUBMISSION: approve or bump revision")
+    elif d["status"] == "awaiting_owner":
+        d["submitted_revision"] = d["design_revision"]
+        d["submitted_design_hash"] = design(d, parts(body))
     if not new and args.approval and args.approval != "pending":
         if old["design_hash"] and not args.bump_revision and old["design_hash"] != design(d, parts(body)):
             raise ValueError("TASK_APPROVAL: bump revision for new rules")

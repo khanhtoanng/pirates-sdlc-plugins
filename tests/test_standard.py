@@ -98,6 +98,45 @@ class Standard(unittest.TestCase):
         self.path.write_text(self.path.read_text().replace("Command: example", "Command: other"))
         self.assertEqual(record.resume(self.path, {})["action"], "blocked")
 
+    def test_approval_binds_the_submitted_design(self):
+        self.init()
+        self.git()
+        self.fill()
+        self.update("--baseline", self.base, "--status", "awaiting_owner")
+        self.path.write_text(self.path.read_text().replace("Then example", "Then different"))
+        for args in (("--approval", "approved", "--approval-ref", "approve r1"),
+                     ("--status", "awaiting_owner"), ("--status", "in_progress")):
+            self.assertIn("TASK_SUBMISSION", self.update(*args, fail=True))
+        self.update("--bump-revision", "--status", "awaiting_owner")
+        self.assertIn("TASK_SUBMISSION", self.update("--approval", "approved", "--approval-ref", "approve r1", fail=True))
+        self.update("--approval", "approved", "--approval-ref", "approve r2")
+
+    def test_owner_choice_is_part_of_submission(self):
+        self.init()
+        self.fill()
+        self.path.write_text(self.path.read_text().replace("## Decisions", "## Decisions\nD1=A: red\nD1=B: blue"))
+        self.update("--open-decision", "yes", "--status", "awaiting_owner")
+        args = ("--open-decision", "no", "--approval", "approved", "--approval-ref")
+        self.assertIn("TASK_SUBMISSION", self.update(*args, "D1=C", fail=True))
+        self.update(*args, "approve design r1, D1=A")
+        self.assertEqual(record.parse(self.path.read_text())[0]["approval"], "approved")
+
+    def test_every_approved_root_and_original_baseline_required(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            api = Path(tmp).resolve()
+            subprocess.run(["git", "init", "-q", api], check=True)
+            self.init("feature", "--edit-scope", str(api / "src"), "--edit-scope", "src")
+            self.git()
+            self.fill()
+            self.assertIn("BASELINE_ROOT", self.update("--baseline", self.base, fail=True))
+            all_roots = self.base.with_name("both.json")
+            self.cli("baseline-capture", "--root", self.root, "--root", api, "--output", all_roots)
+            self.update("--baseline", all_roots, "--approval", "approved", "--approval-ref", "approve r1")
+            all_roots.write_text(all_roots.read_text() + " ")
+            result = record.resume(self.path, dict(authority="implement", edit_scope=["."]))
+            self.assertEqual(result["action"], "blocked")
+            self.assertIn("BASELINE_STALE", result["reason"])
+
     def test_standard_end_to_end(self):
         self.init()
         file = self.git()
