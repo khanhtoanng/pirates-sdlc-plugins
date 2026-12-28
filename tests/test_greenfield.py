@@ -10,6 +10,7 @@ import sys
 import tempfile
 from threading import Barrier
 import unittest
+from host_fixture import export
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/ai-sdlc/scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -251,6 +252,8 @@ class GreenfieldTests(unittest.TestCase):
         for stage, text in (("plan", PLAN), ("implementation", "NOT RUN: no checks configured for this fixture")):
             core.transition_stage(self.task, stage, "in_progress")
             (self.task / dict(core.STAGE_ARTIFACTS["feature"])[stage]).write_text(text)
+            if stage == "review":
+                export(self, "greenfield", "--task-dir", self.task)
             self.submit(stage)
             self.approve(stage)
         core.transition_stage(self.task, "review", "in_progress")
@@ -300,10 +303,12 @@ class GreenfieldTests(unittest.TestCase):
         log.parent.mkdir(parents=True)
         log.write_text("ok")
         for stage, text in (("plan", PLAN), ("implementation", "Command: python -m unittest\nOutcome: PASS\nEvidence: evidence/implementation/tests.log"),
-                            ("review", "INDEPENDENCE: VERIFIED\nVerdict: AI PASS\nSnapshot: " +
+                            ("review", "Dispatch: greenfield\nINDEPENDENCE: VERIFIED\nVerdict: AI PASS\nSnapshot: " +
                              core.capture_snapshot([self.root]).sha256)):
             core.transition_stage(self.task, stage, "in_progress")
             (self.task / dict(core.STAGE_ARTIFACTS["feature"])[stage]).write_text(text)
+            if stage == "review":
+                export(self, "greenfield", "--task-dir", self.task)
             self.submit(stage)
             self.approve(stage)
         self.cli("state-validate", "--task-dir", self.task)

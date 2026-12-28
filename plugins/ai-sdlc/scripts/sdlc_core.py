@@ -163,6 +163,14 @@ def main(argv: list[str] | None = None) -> int:
         destination.add_argument("--output", type=Path, help="temporary directory or evidence/implementation/quality")
         destination.add_argument("--task-id", help="approved template before first commit")
 
+    review = sub.add_parser("review-packet", help="compute dispatch identity or verify session-only Quick review")
+    mode = review.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--task-dir", type=Path)
+    mode.add_argument("--task-file", type=Path)
+    mode.add_argument("--quick", type=Path, help="temporary implementation Markdown outside the worktrees")
+    review.add_argument("--root", type=Path, action="append")
+    review.add_argument("--dispatch", help="require verified Quick verdict")
+
     p_sc = sub.add_parser("snapshot-capture")
     p_sc.add_argument("--root", type=Path, action="append", required=True)
     p_sc.add_argument("--output", type=Path)
@@ -188,6 +196,37 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--baseline", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.cmd == "review-packet":
+            from sdlclib import review, state, verification
+            if args.quick:
+                roots = [r.resolve() for r in args.root or []]
+                file = args.quick.resolve()
+                if (not roots or len(set(roots)) != len(roots) or len({r.name for r in roots}) != len(roots)
+                        or any(file.is_relative_to(root) or not (root / ".git").exists() for root in roots)):
+                    raise ValueError("QUALITY_ROOT: list all distinct Git roots and use temporary external evidence")
+                evidence = verification.checks(file.parent, roots, file.read_text(encoding="utf8"))
+                result = review.packet(roots, capture_snapshot(roots).sha256, evidence, ["quick", str(file)])
+                if args.dispatch is not None:
+                    review.require_review(args.dispatch, result, [*roots, file.parent])
+                    result["verdict"] = "AI PASS"
+            elif args.dispatch is not None or args.root:
+                raise ValueError("Use --dispatch and --root only for Quick")
+            elif args.task_file:
+                d, body = record.parse(args.task_file.read_text(encoding="utf8"))
+                record.gate(args.task_file, d, body)
+                if d["stage"] != "review" or d["verdict"] != "PENDING":
+                    raise ValueError("REVIEW_PENDING: start review with PENDING")
+                result = record.review_packet(args.task_file, d, body)
+            else:
+                errors = validate_state_dir(args.task_dir)
+                if errors:
+                    raise ValueError(errors[0].format())
+                data = json.loads((args.task_dir / "state.json").read_bytes())
+                if data["current_stage"] != "review" or data["status"] != "in_progress":
+                    raise ValueError("REVIEW_PENDING: start review first")
+                result = state.review_packet(args.task_dir, data)
+            print(json.dumps(result, sort_keys=True))
+            return 0
         if args.cmd == "baseline-capture":
             print(baseline.capture(args.root, args.output, args.failures))
             return 0

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from host_fixture import export
 
 PLUGIN = Path(__file__).resolve().parents[1] / "plugins/ai-sdlc"
 CLI = PLUGIN / "scripts/sdlc_core.py"
@@ -91,6 +92,8 @@ class Standard(unittest.TestCase):
         self.log.unlink()
         self.assertIn("QUALITY_MISSING", self.passed(fail=True))
         self.log.write_text("ok")
+        self.update("--stage", "review")
+        export(self, "trace", "--task-file", self.path)
         self.passed()
         self.log.write_text("different")
         self.assertIn("STALE", self.update("--status", "done", fail=True))
@@ -162,6 +165,45 @@ class Standard(unittest.TestCase):
         result = record.resume(self.path, {"authority": "research"})
         self.assertEqual((result["action"], result["stage"]), ("research", "decision"))
 
+    def test_missing_host_receipt_blocks_standard(self):
+        self.prepared()
+        self.assertIn("REVIEW_PENDING", self.passed(fail=True))
+        self.update("--stage", "review")
+        target, events = export(self, "trace", "--task-file", self.path)
+        self.passed()
+        target.unlink()
+        self.assertIn("REVIEW_PENDING", self.update("--status", "done", fail=True))
+
+    def test_quick_requires_real_dispatch_and_unchanged_evidence(self):
+        self.git()
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "implementation.md"
+            file.write_text("Command: check\nOutcome: PASS\nEvidence: evidence/implementation/check.log")
+            log = file.parent / "evidence/implementation/check.log"
+            log.parent.mkdir(parents=True)
+            log.write_text("ok")
+            args = ["--quick", file, "--root", self.root]
+            target, events = export(self, "quick", *args, cursor=True)
+            def finish(fail=False):
+                return self.cli("review-packet", *args, "--dispatch", "quick", fail=fail)
+            self.assertEqual(json.loads(finish())["verdict"], "AI PASS")
+            req, start, done = events
+            for bad in ([req, start], [req, dict(start, fresh_context=False), done],
+                        [req, dict(start, readonly=False), done], [req, start, dict(done, status="failed")],
+                        [req, start, dict(done, packet_sha256="a"*64)], [req, start, dict(done, snapshot_sha256="b"*64)],
+                        [req, start, done, dict(done, verdict="BLOCKED")], [req, start, dict(done, agent_id="other")],
+                        [req, start, dict(done, verdict="CHANGES REQUESTED")],
+                        [req, {"type": "assistant", "message": {"content": [start, done]}}]):
+                target.write_text("\n".join(json.dumps(e) for e in bad))
+                self.assertIn("REVIEW_PENDING", finish(True))
+            target.write_text("\n".join(json.dumps(e) for e in events))
+            log.write_text("other")
+            self.assertIn("REVIEW_PENDING", finish(True))
+            log.write_text("ok")
+            (self.root / "app.py").write_text("other")
+            self.assertIn("REVIEW_PENDING", finish(True))
+            self.assertFalse((self.path.parent / "task.md").exists())
+
     def test_standard_end_to_end(self):
         self.init()
         file = self.git()
@@ -173,6 +215,8 @@ class Standard(unittest.TestCase):
         self.assertEqual(record.resume(self.path, dict(authority="implement", edit_scope=["."]))["action"], "implement")
         file.write_text("x=3\n")
         digest = self.cli("snapshot-capture", "--root", self.root, "--baseline", self.base)
+        self.update("--stage", "review")
+        export(self, "trace-1", "--task-file", self.path)
         self.update("--stage", "review", "--review-snapshot", digest, "--independence", "trace-1", "--verdict", "AI PASS")
         file.write_text("x=4\n")
         self.assertIn("STALE", self.update("--status", "done", fail=True))
@@ -181,6 +225,8 @@ class Standard(unittest.TestCase):
         state = record.parse(self.path.read_text())[0]
         self.assertEqual((state["repair_cycles"], state["owner_rework"]), (0, 1))
         digest = capture_snapshot([self.root], self.base).sha256
+        self.update("--verdict", "PENDING")
+        export(self, "trace-2", "--task-file", self.path)
         self.update("--review-snapshot", digest, "--independence", "trace-2", "--verdict", "AI PASS")
         self.update("--status", "done")
         self.assertEqual(record.resume(self.path, {})["action"], "complete")

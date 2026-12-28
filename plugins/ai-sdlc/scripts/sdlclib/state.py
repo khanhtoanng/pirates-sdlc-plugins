@@ -23,6 +23,7 @@ from .contracts import (
 from .greenfield import SCAFFOLD_MANIFEST, _inspect_scaffold, _scaffold_files, template_manifest
 from .snapshot import capture_snapshot
 from .storage import replace_record
+from .review import packet, require_review
 from .verification import MANUAL_CHECK, checks
 from .lint import _plan_ids, _review_fields, _table, lint_artifact
 
@@ -216,13 +217,25 @@ def _verify_checks(task_dir: Path, state: dict, *, final=False) -> str:
                   bootstrap=_template_policy(task_dir, state), final=final)
 
 
+def review_packet(task_dir, state):
+    roots = _review_roots(task_dir, state)
+    stages = {key: [v["revision"], v.get("files_sha256")]
+              for key, v in state["stages"].items() if key != "review"}
+    return packet(roots, capture_snapshot(roots).sha256, _verify_checks(task_dir, state, final=True),
+                  ["extended", state["task_id"], state["task_type"], stages, state["stages"]["review"]["revision"]])
+
+
 def _verify_review(task_dir: Path, state: dict) -> None:
     path = task_dir / state["stages"]["review"]["artifact"]
     snapshots = re.findall(r"^Snapshot: ([a-f0-9]{64})$", path.read_text(), re.M)
     roots = _review_roots(task_dir, state)
     if len(snapshots) != 1 or snapshots[0] != capture_snapshot(roots).sha256:
         raise ValueError("REVIEW_GATE: verify and request a fresh review of the current snapshot")
-    _verify_checks(task_dir, state, final=True)
+    expected = review_packet(task_dir, state)
+    dispatch = re.findall(r"^Dispatch: (\S+)$", path.read_text(encoding="utf8"), re.M)
+    if len(dispatch) != 1:
+        raise ValueError("REVIEW_PENDING: record one Dispatch: <host-id>")
+    require_review(dispatch[0], expected, roots)
 
 
 def _verify_scaffold(task_dir: Path, state: dict) -> None:

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from host_fixture import export
 
 from test_sdlc_core import _git_init, sdlc_core as core
 
@@ -256,7 +257,8 @@ class WorkflowTests(unittest.TestCase):
         self.approve("implementation")
         core.transition_stage(self.task, "review", "in_progress")
         review = self.task / "03-review.md"
-        review.write_text("INDEPENDENCE: VERIFIED\nVerdict: AI PASS\nSnapshot: " +
+        export(self, "review", "--task-dir", self.task)
+        review.write_text("Dispatch: review\nINDEPENDENCE: VERIFIED\nVerdict: AI PASS\nSnapshot: " +
                           core.capture_snapshot([self.root]).sha256)
         core.transition_stage(self.task, "review", "awaiting_human_approval")
         (self.root / "app.py").write_text("x = 2")
@@ -293,7 +295,8 @@ class WorkflowTests(unittest.TestCase):
         self.approve("implementation")
         core.transition_stage(self.task, "review", "in_progress")
         review = self.task / "03-review.md"
-        review.write_text("INDEPENDENCE: VERIFIED\nVerdict: AI PASS\nSnapshot: " +
+        export(self, "review", "--task-dir", self.task)
+        review.write_text("Dispatch: review\nINDEPENDENCE: VERIFIED\nVerdict: AI PASS\nSnapshot: " +
                           core.capture_snapshot([self.root]).sha256)
         state = core.transition_stage(self.task, "review", "approved")
         self.assertEqual(state["status"], "completed")

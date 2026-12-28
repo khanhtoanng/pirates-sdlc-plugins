@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 from .storage import replace_record
+from .review import packet, require_review
 
 from . import yamlish
 from .baseline import verified_roots
@@ -134,6 +135,13 @@ def accept_submission(old, d, sections):
             raise ValueError("TASK_SUBMISSION: resolve each listed choice exactly once")
 
 
+def review_packet(path, d, body):
+    evidence = verification_hash(path, d, parts(body))
+    return packet(task_roots(path, d), current(path, d), evidence,
+                  ["standard", d["task_id"], d["design_hash"], d["approval_ref"], d["baseline_hash"],
+                   d["repair_cycles"], d["owner_rework"]])
+
+
 def gate(path, d, body):
     sections = parts(body)
     if d["baseline"]:
@@ -170,6 +178,7 @@ def gate(path, d, body):
                 or d["independence"].strip().upper() in ("UNKNOWN", "NOT VERIFIED", "FALSE")
                 or current(path, d) != d["review_snapshot"]):
             raise ValueError("TASK_STALE: obtain a fresh independent AI PASS")
+        require_review(d["independence"], review_packet(path, d, body), task_roots(path, d))
 
 
 def lint_task(path, text):
