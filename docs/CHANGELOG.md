@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased reliability changes
+
+- Verify required checks across modes and bind manual logs, roots and approvals to reviews.
+- Align repair limits, transition retries and multi-session evaluation with the runtime.
+- Require a host-provided reviewer export. See [migration](MIGRATION.md#evidence-bound-review).
+- Replay CLI risk escalation and concurrent booking behavior in temporary copies.
+
 ## 0.17.0-rc.1 (unreleased)
 
 - Added Standard task records, baseline-aware review and advisory Claude Code hooks.

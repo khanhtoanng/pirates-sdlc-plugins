@@ -6,6 +6,8 @@
 
 Start with `/ai-sdlc:sdlc-work feature quick Change Customer to Client in app.py and verify it`. The coordinator checks scope, makes the change, runs checks and requests independent review. See [Architecture](docs/ARCHITECTURE.md) for the workflow and ownership map.
 
+A verified independent pass requires a [host-managed review export](docs/HOSTS.md#independent-review-export). Missing host evidence leaves review pending. Run [offline behavior checks](docs/EVALUATION.md#repeatable-behavior-checks) to test the local workflow.
+
 ## Install
 
 - **Claude Code:** `/plugin marketplace add khanhtoanng/pirates-sdlc-plugins`, then `/plugin install ai-sdlc@ai-sdlc-local`

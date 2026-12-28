@@ -2,7 +2,7 @@
 
 **Purpose:** human-facing guides for installing, using, maintaining, and evaluating `ai-sdlc`. Nothing in `docs/` is loaded as agent runtime instructions.
 
-Use `sdlc-work` for a Feature (new behavior), Bug (broken agreement), Spike (bounded research) or resume. Quick keeps a settled, low-risk change in chat. Standard pauses for consequential decisions and can save a task summary. Extended requires approval for each applicable stage revision. Auto picks the smallest safe mode.
+Use `sdlc-work` for a Feature (new behavior), Bug (broken agreement), Spike (bounded research) or resume. Quick keeps a settled, low-risk change in chat. Standard pauses for consequential decisions and can save a task summary. Extended requires owner approval for each applicable stage revision up to independent review. Auto picks the smallest safe mode.
 
 Planning and review are read-only. Grant product edits, publication and deployment separately. Keep one task home in `.sdlc/changes/<task-id>/`.
 
