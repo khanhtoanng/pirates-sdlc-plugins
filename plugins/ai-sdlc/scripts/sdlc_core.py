@@ -138,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     p_st.add_argument("--bump-revision", action="store_true")
     p_st.add_argument("--response-ref")
     p_st.add_argument("--premise-reset")
+    p_st.add_argument("--event-id", help="stable id for idempotent transition retries")
     p_st.add_argument("--repair", action="store_true", help="start a developer repair cycle")
 
     p_sv = sub.add_parser("state-validate")
@@ -217,7 +218,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         elif args.cmd == "state-transition":
             state = transition_stage(
-                args.task_dir, args.stage, args.status, args.bump_revision, args.response_ref, args.premise_reset, args.repair
+                args.task_dir, args.stage, args.status, args.bump_revision, args.response_ref, args.premise_reset, args.repair, args.event_id
             )
             print(json.dumps({"current_stage": state["current_stage"], "status": state["status"]}))
             return 0

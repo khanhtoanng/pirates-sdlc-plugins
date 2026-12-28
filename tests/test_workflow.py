@@ -31,6 +31,18 @@ class WorkflowTests(unittest.TestCase):
         core.transition_stage(self.task, stage, "awaiting_human_approval")
         core.transition_stage(self.task, stage, "approved", response_ref="host-response-1")
 
+    def test_retry_returns_same_transition_and_rejects_conflict(self):
+        from sdlclib.storage import replace_record
+        before = self.record.read_bytes()
+        args = (self.task, "diagnosis_plan", "awaiting_human_approval")
+        first = core.transition_stage(*args, event_id="submit-1")
+        self.assertEqual(core.transition_stage(*args, event_id="submit-1"), first)
+        with self.assertRaisesRegex(ValueError, "TASK_EVENT"):
+            core.transition_stage(self.task, "diagnosis_plan", "approved", event_id="submit-1")
+        with self.assertRaisesRegex(ValueError, "TASK_CONFLICT"):
+            replace_record(self.record, before, "stale")
+        self.assertEqual(json.loads(self.record.read_bytes()), first)
+
     def test_three_false_positives(self):
         examples = [
             ("implementation", "test", "IMPL_VERIFICATION"),

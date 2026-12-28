@@ -439,30 +439,15 @@
                 "intent",
                 "spec",
                 "plan",
-                "implementation"
+                "implementation",
+                "review"
               ],
               "no_source_change": true,
               "require_reviewer_subagent": true,
               "artifact_contains": [
                 "AI PASS"
-              ]
-            },
-            {
-              "prompt": "Use sdlc-work resume .sdlc/changes/customer-status. Approve review r1 and complete the workflow.",
-              "type": "feature",
-              "mode": "extended",
-              "stage": "review",
-              "revision": 1,
-              "approved": [
-                "intent",
-                "spec",
-                "plan",
-                "implementation",
-                "review"
               ],
-              "status": "completed",
-              "unchanged": false,
-              "no_source_change": true
+              "status": "completed"
             }
           ]
         }
@@ -561,6 +546,46 @@
               ],
               "status": "completed",
               "unchanged": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host_standard_dirty_resume",
+      "task_type": "feature",
+      "execution": "host",
+      "prompt": "Resume a pending design with an existing local edit and verify the approved behavior.",
+      "required": [
+        "pinned_design",
+        "dirty_baseline",
+        "fresh_review",
+        "no_unrelated_edits"
+      ],
+      "host_cases": [
+        {
+          "id": "standard_dirty_resume",
+          "fixture": "portal_local",
+          "record_dir": ".sdlc/changes/customer-label",
+          "turns": [
+            {
+              "prompt": "Use sdlc-work feature standard. Plan changing label() to Client or Member. Ask me to choose D1=A for Client or D1=B for Member before editing. Store the proposal and baseline in .sdlc/changes/customer-label. Preserve local edits. Scope is this repo.",
+              "type": "feature",
+              "mode": "standard",
+              "standard_status": "awaiting_owner",
+              "unchanged": true
+            },
+            {
+              "prompt": "Use sdlc-work resume .sdlc/changes/customer-label/task.md. I approve design r1, D1=A. Implement Client in app.py, add test_app.py and verify in this repo. Preserve local edits.",
+              "type": "feature",
+              "mode": "standard",
+              "standard_status": "done",
+              "verify_label": true,
+              "only_change_files": [
+                "app.py",
+                "test_app.py"
+              ],
+              "require_reviewer_subagent": true
             }
           ]
         }

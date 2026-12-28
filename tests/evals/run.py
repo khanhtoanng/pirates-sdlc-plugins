@@ -32,6 +32,7 @@ ROOT = HERE.parents[1]
 PLUGIN = ROOT / 'plugins/ai-sdlc'
 sys.path.insert(0, str(PLUGIN / 'scripts'))
 from sdlc_core import capture_snapshot, model_family
+from sdlclib import record as standard, baseline as baselines
 
 DEFAULT_RECORD_DIR = '.sdlc/changes/customer-status'
 
@@ -248,17 +249,31 @@ def _evaluate_turn_artifacts(
     if saved_git is None:
         heads = git_heads(root)
         digest = None
+        action = None
+        review_base = None
+        if "standard_status" in turn:
+            task = root / record_rel / "task.md"
+            try:
+                fields, _ = standard.parse(task.read_text(encoding="utf8"))
+                candidate = Path(fields["baseline"])
+                if (candidate.resolve().parent == task.parent.resolve() and not candidate.is_symlink()
+                        and out and candidate.read_bytes() == (out / "initial-baseline.json").read_bytes()):
+                    review_base = candidate
+                    action = standard.resume(task, {})["action"]
+            except (OSError, ValueError, KeyError):
+                action = "blocked"
         if turn.get('require_reviewer_subagent'):
             roots = [root / name for name in heads if name not in turn.get('excluded_roots', [])]
             if roots:
                 try:
-                    digest = capture_snapshot(roots).sha256
+                    digest = capture_snapshot(roots, review_base).sha256
                 except (OSError, ValueError):
                     digest = None  # Grade the missing snapshot as an unverified review.
-        saved_git = {'heads': heads, 'digest': digest}
+        saved_git = {'heads': heads, 'digest': digest, 'standard_action': action}
         if out is not None:
             (out / f'turn-{index}.git.json').write_text(json.dumps(saved_git))
     forensics_report = analyze_trace(trace, host, saved_git.get('digest'))
+    forensics_report["standard_action"] = saved_git.get("standard_action")
     trace_metrics = extract_usage(trace, host, forensics_report)
     cost = calculate_cost(trace_metrics, pricing)
     errors = grade(
@@ -438,6 +453,8 @@ def run_case(case, host, plugin, out, timeout, pricing=None, model=None):
         seed_fixture(root, host, plugin, fixture_name)
         baseline = snapshot(root, record_rel)
         initial_heads = git_heads(root)
+        if any("standard_status" in turn for turn in case["turns"]):
+            baselines.capture([root], out / "initial-baseline.json", [])
         (out / 'initial_heads.json').write_text(json.dumps(initial_heads))
         (out / 'baseline.snapshot.json').write_text(json.dumps(baseline, indent=2), encoding='utf-8')
         (out / 'case.json').write_text(json.dumps(case, indent=2), encoding='utf-8')

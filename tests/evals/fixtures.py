@@ -340,7 +340,13 @@ def _build_slot_service(root):
     slots.write_text("def available(booked):\n    return 'full' if booked else 'open'\n")
 
 
+def _build_portal_local(root):
+    _build_portal_api(root)
+    (root / "README.md").write_text("Local notes pending owner review.\n")
+
+
 FIXTURES = {
+    "portal_local": _build_portal_local,
     "slot_service": _build_slot_service,
     "portal_api": _build_portal_api,
     "billing_api": _build_billing_api,

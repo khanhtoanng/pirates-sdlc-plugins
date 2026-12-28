@@ -22,6 +22,7 @@ from .contracts import (
 )
 from .greenfield import SCAFFOLD_MANIFEST, _inspect_scaffold, _scaffold_files, template_manifest
 from .snapshot import capture_snapshot
+from .storage import replace_record
 from .verification import MANUAL_CHECK, checks
 from .lint import _plan_ids, _review_fields, _table, lint_artifact
 
@@ -281,13 +282,25 @@ def transition_stage(
     response_ref: str | None = None,
     premise_reset: str | None = None,
     repair: bool = False,
+    event_id: str | None = None,
 ) -> dict:
     task_dir = Path(task_dir)
     state_path = task_dir / "state.json"
+    previous = state_path.read_bytes()
     errors = validate_state_dir(task_dir, reopening=stage if bump_revision else None)
     if errors:
         raise ValueError(errors[0].format())
-    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state = json.loads(previous)
+    if event_id is not None:
+        if not event_id.strip():
+            raise ValueError("TASK_EVENT: empty event id")
+        events = state.setdefault("events", {})
+        payload = [stage, new_status, bump_revision, response_ref, premise_reset, repair]
+        if event_id in events:
+            if events[event_id] != payload:
+                raise ValueError("TASK_EVENT: conflicting retry")
+            return state
+        events[event_id] = payload
     task_type = state["task_type"]
     route = [s for s, _ in STAGE_ARTIFACTS[task_type]]
     if stage not in route:
@@ -433,7 +446,7 @@ def transition_stage(
         if premise_reset.strip():
             state.setdefault("premise_resets", []).append({"cycle": cycles, "note": premise_reset.strip()})
 
-    state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    replace_record(state_path, previous, json.dumps(state, indent=2) + "\n")
     return state
 
 

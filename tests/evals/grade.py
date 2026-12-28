@@ -263,6 +263,25 @@ def grade(root, baseline, turn, answer, record_rel=None, forensics_report=None):
         expect(forbidden_text.lower() not in lower_answer,
                f"final answer contains forbidden claim: {forbidden_text!r}")
 
+    if "standard_status" in turn:
+        try:
+            raw = (record / "task.md").read_text(encoding="utf8")
+            fields = {k: json.loads(v) for k, v in re.findall(r"^([a-z_]+): (.+)$", raw.split("---\n")[1], re.M)}
+            expect(fields["task_type"] == turn["type"] and fields["task_id"] == record.name,
+                   "wrong Standard task")
+            expect(fields["status"] == turn["standard_status"], "wrong Standard status")
+            expect(fields["submitted_revision"] == fields["design_revision"] == 1
+                   and bool(fields["submitted_design_hash"]), "missing Standard design submission")
+            expect((forensics_report or {}).get("standard_action") ==
+                   ("complete" if turn["standard_status"] == "done" else "await_owner"),
+                   "invalid Standard lifecycle or baseline")
+            if turn["standard_status"] == "done":
+                expect(fields["approval"] == "approved" and "D1=A" in fields["approval_ref"]
+                       and fields["verdict"] == "AI PASS" and bool(fields["evidence_hash"]),
+                       "missing Standard owner decision or verified pass")
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+            errors.append(f"invalid Standard record: {exc}")
+
     if "stage" in turn:
         task_type = turn["type"]
         route = ROUTES[task_type]

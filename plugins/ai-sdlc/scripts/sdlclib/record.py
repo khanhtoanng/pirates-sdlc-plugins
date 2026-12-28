@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import tempfile
+from .storage import replace_record
 
 from . import yamlish
 from .baseline import verified_roots
@@ -16,7 +16,7 @@ from .verification import checks
 PARTS = {"feature": ["Spec", "Plan", "Implementation"], "bug": ["Diagnosis", "Implementation"],
          "spike": ["Scope", "Research", "Decision", "Next"]}
 DEFAULT = dict(task_id="", task_type="", source="", stage="", status="in_progress", design_revision=1,
-               approval="pending", approval_ref="", edit_scope=[], repair_cycles=0, owner_rework=0,
+               approval="pending", approval_ref="", edit_scope=[], repair_cycles=0, premise_resets=[], owner_rework=0,
                baseline="", baseline_hash="", submitted_revision=0, submitted_design_hash="",
                evidence_hash="", review_snapshot="", verdict="PENDING", independence="", design_hash="",
                public_contract=False, open_decision=False)
@@ -36,6 +36,7 @@ def arguments(sub):
         cmd.add_argument("--baseline", type=Path)
     update.add_argument("--status", choices=STATUSES)
     update.add_argument("--stage")
+    update.add_argument("--premise-reset")
     update.add_argument("--approval", choices=("approved", "not_required", "pending"))
     update.add_argument("--approval-ref")
     update.add_argument("--review-snapshot")
@@ -51,7 +52,7 @@ def parse(text):
     if not match:
         raise ValueError("TASK_FRONTMATTER: start with task-init")
     data = yamlish.load(match[1])
-    for key in ("evidence_hash", "baseline_hash", "submitted_revision", "submitted_design_hash"):
+    for key in ("premise_resets", "evidence_hash", "baseline_hash", "submitted_revision", "submitted_design_hash"):
         data.setdefault(key, DEFAULT[key])
     if set(data) != set(DEFAULT) or any(type(data[k]) != type(v) for k, v in DEFAULT.items()):
         raise ValueError("TASK_FRONTMATTER: invalid fields or types")
@@ -198,14 +199,15 @@ def save(args):
             body += "\n# Spike input\n" + parts(content).get("Next", "").strip() + "\n"
     else:
         path = args.task_file.absolute()
-        d, body = parse(path.read_text(encoding="utf8"))
+        previous = path.read_bytes()
+        d, body = parse(previous.decode("utf8").replace("\r\n", "\n"))
         if path.resolve() != path or path.parts[-4:] != (".sdlc", "changes", d["task_id"], "task.md"):
             raise ValueError("TASK_PATH: unexpected record location")
         old = d.copy()
         if args.bump_revision:
             if args.approval in ("approved", "not_required"):
                 raise ValueError("TASK_SUBMISSION: submit the new revision before approval")
-            d.update(submitted_revision=0, submitted_design_hash="")
+            d.update(submitted_revision=0, submitted_design_hash="", verdict="PENDING", independence="", review_snapshot="")
             d.update(design_revision=d["design_revision"]+1, approval="pending", approval_ref="",
                      stage=PARTS[d["task_type"]][0].lower(), status="in_progress", design_hash="")
         for key in ("public_contract", "open_decision"):
@@ -219,8 +221,19 @@ def save(args):
                      independence="", status="in_progress")
         elif old["verdict"] == "AI PASS" and (args.verdict or args.review_snapshot or args.independence):
             raise ValueError("TASK_STALE: mark STALE before rework")
-        if args.verdict == "CHANGES REQUESTED" and old["verdict"] != args.verdict:
-            d.update(repair_cycles=d["repair_cycles"]+1, review_snapshot="", independence="")
+        if args.verdict == "CHANGES REQUESTED":
+            d.update(review_snapshot="", independence="")
+        if old["verdict"] == "CHANGES REQUESTED" and not args.bump_revision:
+            if d["verdict"] == "PENDING" and d["stage"] == "implementation":
+                if old["repair_cycles"] >= MAX_REPAIR_CYCLES:
+                    raise ValueError("REPAIR_CAP_EXCEEDED: ask the owner")
+                if old["repair_cycles"] and not (args.premise_reset or "").strip():
+                    raise ValueError("PREMISE_RESET_REQUIRED: state the shared assumption and live test")
+                d["repair_cycles"] += 1
+                if args.premise_reset:
+                    d["premise_resets"] = [*d["premise_resets"], args.premise_reset]
+            elif d["verdict"] != "CHANGES REQUESTED":
+                raise ValueError("REPAIR_STAGE: start implementation with PENDING")
         if args.approval and not args.approval_ref and args.approval != "pending":
             raise ValueError("TASK_APPROVAL: include --approval-ref")
     if args.edit_scope:
@@ -258,9 +271,7 @@ def save(args):
         with path.open("x", encoding="utf8") as stream:
             stream.write(text)
     else:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf8", dir=path.parent, delete=False) as tmp:
-            tmp.write(text)
-        Path(tmp.name).replace(path)
+        replace_record(path, previous, text)
     return path
 
 
@@ -282,6 +293,8 @@ def resume(path, inputs):
         return dict(result, action={"done": "complete", "awaiting_owner": "await_owner"}.get(d["status"], d["status"]))
     if d["approval"] == "pending":
         return dict(result, action="plan")
+    if kind == "spike" and d["stage"] == "next":
+        inputs["stage"] = "decision"
     if kind != "spike":
         home = path.resolve().parents[3]
         allowed = {(home / item).resolve() for item in d["edit_scope"]}
@@ -293,7 +306,7 @@ def resume(path, inputs):
         if d["verdict"] == "CHANGES REQUESTED":
             if d["repair_cycles"] >= MAX_REPAIR_CYCLES:
                 return dict(result, action="needs_decision", reason="repair_cap")
-            inputs.update(stage="review", repair=True, repair_cycles=max(0, d["repair_cycles"] - 1))
+            inputs.update(stage="review", repair=True)
             action = next_action(**inputs)
             action["repair_cycles"] = d["repair_cycles"]
             return action
