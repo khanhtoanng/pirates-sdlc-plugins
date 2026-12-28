@@ -6,7 +6,11 @@ omits tool-level events from its JSONL output, checks degrade honestly to
 """
 import json
 import re
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/ai-sdlc/scripts"))
+from sdlclib.review import _children, _extract_input, _extract_first_str, _extract_result_text
 
 
 READ_TOOLS = {"read", "read_file", "view", "cat"}
@@ -15,8 +19,6 @@ WRITE_TOOLS = {
     "notebookedit", "create_file", "replace_in_file", "apply_patch",
 }
 SHELL_TOOLS = {"bash", "sh", "powershell", "cmd", "run_terminal_cmd", "run_command", "shell"}
-DISPATCH_TOOLS = {"task", "agent", "spawn_agent", "task_create", "invoke_subagent"}
-
 CONTAMINATION_MARKERS = (
     "tests/evals/cases.json",
     "tests/evals/host_cases.json",
@@ -82,38 +84,6 @@ def _walk_dicts(value):
             yield from _walk_dicts(child)
 
 
-def _extract_input(item):
-    for key in ("input", "arguments", "args", "parameters", "tool_input"):
-        val = item.get(key)
-        if isinstance(val, dict):
-            return val
-        if isinstance(val, str):
-            try:
-                parsed = json.loads(val)
-                if isinstance(parsed, dict):
-                    return parsed
-            except ValueError:
-                pass
-    return {}
-
-
-def _extract_first_str(mapping, keys):
-    for key in keys:
-        val = mapping.get(key)
-        if isinstance(val, str) and val.strip():
-            return val.strip()
-    return None
-
-
-def _extract_result_text(item):
-    content = item.get("content") or item.get("output") or item.get("stdout") or ""
-    if isinstance(content, list):
-        content = "\n".join(
-            block.get("text", "") for block in content if isinstance(block, dict)
-        )
-    return content if isinstance(content, str) else ""
-
-
 def _tool_result_failed(item):
     if item.get("is_error") is True or item.get("error"):
         return True
@@ -126,91 +96,6 @@ def _tool_result_failed(item):
         if any(token in upper for token in ("FAILED (FAILURES=", "FAILED (ERRORS=", "ASSERTIONERROR", "ATTRIBUTEERROR", "IMPORT_ERROR", "IMPORTERROR", "TRACEBACK (MOST RECENT CALL LAST)", "EXIT CODE: 1", "EXIT CODE 1", "ERROR [")):
             return True
     return False
-
-
-def _identity(item):
-    name = _extract_first_str(item, ("subagent_type", "agent", "agent_name", "type_name", "TypeName", "name"))
-    return (name or "").removeprefix("ai-sdlc:")
-
-
-def _digest(item):
-    value = item.get("snapshot_sha256") or item.get("digest")
-    if value:
-        return value
-    text = item.get("prompt") or _extract_result_text(item)
-    matches = re.findall(r"(?i)(?:snapshot|sha-?256)[:= ]+([a-f0-9]{64})\b", str(text))
-    return matches[0] if len(set(matches)) == 1 else None
-
-
-def _children(events, expected_digest):
-    """Only correlate host envelopes. Never treat nested tool arguments or results as events."""
-    requests, children, unlinked = {}, {}, False
-    for line, event in enumerate(events, 1):
-        content = (event.get("message") or {}).get("content", []) if isinstance(event.get("message"), dict) else []
-        for item in [event, *(content if isinstance(content, list) else [])]:
-            if not isinstance(item, dict):
-                continue
-            typ = item.get("subtype") if item.get("type") == "system" else item.get("type")
-            link = _extract_first_str(item, ("tool_use_id", "parent_tool_use_id", "call_id", "dispatch_id"))
-            child = _extract_first_str(item, ("agent_id", "child_id", "task_id"))
-            if typ in ("tool_use", "tool_call", "tool.execution_start"):
-                if str(item.get("name") or item.get("tool_name")).lower() not in DISPATCH_TOOLS:
-                    continue
-                key = item.get("id") or link
-                if not isinstance(key, str) or not key:
-                    unlinked = True
-                    continue
-                inp = _extract_input(item)
-                request = dict(subagent_type=_identity(inp), requested_model=inp.get("model"),
-                               requested_digest=_digest(inp))
-                if key in requests and any(requests[key][k] != v for k, v in request.items()):
-                    requests[key]["conflict"] = True
-                requests.setdefault(key, dict(dispatch_id=key, **request, observed_model=None,
-                                              trace_ref=f"line:{line}", completed=False, verified=False))
-            elif typ in ("agent.started", "subagent.started", "task.started", "task_started"):
-                key = link or item.get("id")
-                child = child or item.get("id") or key
-                if not isinstance(key, str) or key not in requests or not isinstance(child, str) or not child:
-                    unlinked = True
-                    continue
-                row = requests[key]
-                if child in children and children[child] != key:
-                    requests[children[child]]["conflict"] = True
-                    row["conflict"] = True
-                children[child] = key
-                identity = _identity(item)
-                start = dict(child_id=child, actual_agent=identity, observed_model=item.get("model"),
-                             readonly=item.get("readonly", item.get("read_only")) is True,
-                             fresh=item.get("fresh_context") is True)
-                if "child_id" in row and any(row.get(k) != v for k, v in start.items()):
-                    row["conflict"] = True
-                row.update(start)
-            elif typ in ("agent.completed", "subagent.completed", "task.completed", "task_notification", "tool_result"):
-                key = link or children.get(child) or item.get("id")
-                if not isinstance(key, str) or key not in requests or "child_id" not in requests[key]:
-                    continue
-                row = requests[key]
-                if (child and child != row["child_id"]) or item.get("is_error") or item.get("error") or item.get("status") in (
-                        "failed", "error", "stopped", "cancelled"):
-                    row["conflict"] = True
-                if item.get("model"):
-                    if row["observed_model"] and item["model"] != row["observed_model"]:
-                        row["conflict"] = True
-                    row["observed_model"] = item["model"]
-                digest = _digest(item)
-                if digest:
-                    if row.get("reviewed_digest", digest) != digest:
-                        row["conflict"] = True
-                    row["reviewed_digest"] = digest
-                row["completed"] = True
-    rows = list(requests.values())
-    for row in rows:
-        row["linked"] = bool(row["completed"] and not row.get("conflict") and row["subagent_type"]
-                             and row.get("actual_agent") == row["subagent_type"])
-        row["verified"] = bool(row["linked"] and row.get("readonly") and row.get("fresh")
-                               and re.fullmatch("[a-f0-9]{64}", str(expected_digest))
-                               and expected_digest == row["requested_digest"] == row.get("reviewed_digest"))
-    return rows, unlinked
 
 
 def analyze_trace(trace, host="claude", expected_digest=None):

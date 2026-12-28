@@ -108,6 +108,8 @@ def next_action(*, task_dir: Path | None = None, task_type: str | None = None,
                 rule = re.search(r"\[([A-Z_]+)\]|^(QUALITY_[A-Z_]+):", str(exc))
                 code = (rule.group(1) or rule.group(2)) if rule else "incomplete_draft"
                 evidence.append(code)
+                if str(exc).startswith("REVIEW_PENDING:"):
+                    return decide("blocked", "review_pending")
                 if code.startswith("QUALITY_"):
                     return decide("run_checks", "required_evidence")
             else:
